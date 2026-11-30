@@ -314,6 +314,8 @@ router.get('/generate', (req, res) => {
       generateTrustOverviewReport(doc, monthNum, yearNum, monthStart, nextMonth);
     } else if (type === 'expense') {
       generateExpenseReport(doc, monthNum, yearNum, monthStart, nextMonth);
+    } else if (type === 'taluk-wise' || type === 'taluk_wise') {
+      generateTalukWiseReport(doc, monthNum, yearNum, monthStart, nextMonth);
     } else {
       doc.font('Helvetica-Bold')
         .fontSize(14)
@@ -1056,5 +1058,241 @@ router.get('/history', (req, res) => {
     res.redirect('/reports');
   }
 });
+
+// -------------------------------------------------------
+// GET /taluk-wise - Taluk-wise expense report page
+// -------------------------------------------------------
+router.get('/taluk-wise', (req, res) => {
+  try {
+    const now = new Date();
+    const month = parseInt(req.query.month, 10) || (now.getMonth() + 1);
+    const year = parseInt(req.query.year, 10) || now.getFullYear();
+
+    // Get all active kendras with salary and expense data for the month
+    const kendras = db.prepare(`
+      SELECT k.id, k.name, k.gram, k.taluka, k.jilla, k.teacher_name,
+             COALESCE(sp.amount, 0) AS salary_amount,
+             COALESCE(sp.status, 'pending') AS salary_status,
+             COALESCE(sp.signature_received, 0) AS signature_received
+      FROM kalika_kendras k
+      LEFT JOIN salary_payments sp ON sp.kendra_id = k.id AND sp.month = ? AND sp.year = ?
+      WHERE k.is_active = 1
+      ORDER BY k.taluka, k.gram
+    `).all(month, year);
+
+    // Get expenses per kendra for the month
+    const monthPadded = String(month).padStart(2, '0');
+    const monthStart = year + '-' + monthPadded + '-01';
+    const nextMonth = month === 12
+      ? (year + 1) + '-01-01'
+      : year + '-' + String(month + 1).padStart(2, '0') + '-01';
+
+    const expensesByKendra = db.prepare(`
+      SELECT kendra_id, COALESCE(SUM(amount), 0) AS total
+      FROM expenses
+      WHERE kendra_id IS NOT NULL AND date >= ? AND date < ?
+      GROUP BY kendra_id
+    `).all(monthStart, nextMonth);
+
+    const expenseMap = {};
+    expensesByKendra.forEach(e => { expenseMap[e.kendra_id] = e.total; });
+
+    // Trust-level expenses for the month
+    const trustExpenses = db.prepare(`
+      SELECT description, amount FROM expenses
+      WHERE kendra_id IS NULL AND date >= ? AND date < ?
+    `).all(monthStart, nextMonth);
+
+    // Group by taluka
+    const talukMap = {};
+    let totalSalary = 0;
+    let totalExpenses = 0;
+
+    kendras.forEach(k => {
+      if (!talukMap[k.taluka]) {
+        talukMap[k.taluka] = { taluka: k.taluka, kendras: [], totalSalary: 0, totalExpenses: 0, totalAmount: 0, kendraCount: 0 };
+      }
+      const expTotal = expenseMap[k.id] || 0;
+      const item = {
+        name: k.name,
+        gram: k.gram,
+        teacher_name: k.teacher_name,
+        salary_amount: k.salary_amount,
+        salary_status: k.salary_status,
+        signature_received: k.signature_received,
+        expenses_total: expTotal
+      };
+      talukMap[k.taluka].kendras.push(item);
+      talukMap[k.taluka].totalSalary += k.salary_amount;
+      talukMap[k.taluka].totalExpenses += expTotal;
+      talukMap[k.taluka].totalAmount += k.salary_amount + expTotal;
+      talukMap[k.taluka].kendraCount++;
+      totalSalary += k.salary_amount;
+      totalExpenses += expTotal;
+    });
+
+    const talukData = Object.values(talukMap).sort((a, b) => b.kendraCount - a.kendraCount);
+    const trustExpenseTotal = trustExpenses.reduce((s, e) => s + e.amount, 0);
+
+    res.render('reports/taluk-wise', {
+      talukData,
+      trustExpenses,
+      trustExpenseTotal,
+      filters: { month, year },
+      grandTotal: totalSalary + totalExpenses + trustExpenseTotal,
+      totalSalary,
+      totalExpenses,
+      totalKendras: kendras.length,
+      monthName: MONTH_NAMES[month]
+    });
+  } catch (err) {
+    console.error('Taluk-wise report error:', err.message);
+    req.flash('error', 'Could not load taluk-wise report');
+    res.redirect('/reports');
+  }
+});
+
+// -------------------------------------------------------
+// Generate Taluk-wise PDF Report
+// -------------------------------------------------------
+function generateTalukWiseReport(doc, month, year, monthStart, nextMonth) {
+  const startX = doc.page.margins.left;
+  let y = drawTrustHeader(doc, 'Taluk-wise Expense Report', month, year);
+
+  // Get all kendras with salary data
+  const kendras = db.prepare(`
+    SELECT k.id, k.name, k.gram, k.taluka, k.teacher_name,
+           COALESCE(sp.amount, 0) AS salary_amount,
+           COALESCE(sp.status, 'pending') AS salary_status
+    FROM kalika_kendras k
+    LEFT JOIN salary_payments sp ON sp.kendra_id = k.id AND sp.month = ? AND sp.year = ?
+    WHERE k.is_active = 1
+    ORDER BY k.taluka, k.gram
+  `).all(month, year);
+
+  // Get expenses per kendra
+  const expensesByKendra = db.prepare(`
+    SELECT kendra_id, COALESCE(SUM(amount), 0) AS total
+    FROM expenses
+    WHERE kendra_id IS NOT NULL AND date >= ? AND date < ?
+    GROUP BY kendra_id
+  `).all(monthStart, nextMonth);
+
+  const expenseMap = {};
+  expensesByKendra.forEach(e => { expenseMap[e.kendra_id] = e.total; });
+
+  // Trust-level expenses
+  const trustExpenses = db.prepare(`
+    SELECT description, amount FROM expenses
+    WHERE kendra_id IS NULL AND date >= ? AND date < ?
+  `).all(monthStart, nextMonth);
+
+  // Group by taluka
+  const talukMap = {};
+  let grandSalary = 0;
+  let grandExpenses = 0;
+
+  kendras.forEach(k => {
+    if (!talukMap[k.taluka]) talukMap[k.taluka] = [];
+    const expTotal = expenseMap[k.id] || 0;
+    talukMap[k.taluka].push({
+      gram: k.gram, teacher: k.teacher_name, salary: k.salary_amount,
+      status: k.salary_status, expenses: expTotal, total: k.salary_amount + expTotal
+    });
+    grandSalary += k.salary_amount;
+    grandExpenses += expTotal;
+  });
+
+  // District summary
+  y = drawSectionHeading(doc, 'District Summary - Yadgir', y);
+  const summaryHeaders = ['Taluk', 'Kendras', 'Total Salary', 'Other Expenses', 'Taluk Total'];
+  const summaryWidths = [120, 60, 100, 100, 115];
+  const summaryRows = [];
+  const sortedTaluks = Object.keys(talukMap).sort();
+
+  sortedTaluks.forEach(taluk => {
+    const items = talukMap[taluk];
+    const tSalary = items.reduce((s, i) => s + i.salary, 0);
+    const tExp = items.reduce((s, i) => s + i.expenses, 0);
+    summaryRows.push([taluk, String(items.length), formatCurrency(tSalary), formatCurrency(tExp), formatCurrency(tSalary + tExp)]);
+  });
+
+  // Add trust expenses row
+  const trustTotal = trustExpenses.reduce((s, e) => s + e.amount, 0);
+  if (trustTotal > 0) {
+    summaryRows.push(['Trust Level', '-', '-', formatCurrency(trustTotal), formatCurrency(trustTotal)]);
+  }
+
+  // Grand total row
+  summaryRows.push(['GRAND TOTAL', String(kendras.length), formatCurrency(grandSalary), formatCurrency(grandExpenses + trustTotal), formatCurrency(grandSalary + grandExpenses + trustTotal)]);
+
+  y = drawTable(doc, startX, y, summaryHeaders, summaryRows, summaryWidths);
+  y += 10;
+
+  // Per-taluk detail tables
+  sortedTaluks.forEach(taluk => {
+    const items = talukMap[taluk];
+
+    // Check page break
+    if (y + 80 > doc.page.height - 60) {
+      doc.addPage();
+      y = 50;
+    }
+
+    y = drawSectionHeading(doc, taluk + ' Taluk (' + items.length + ' Kendras)', y);
+
+    const headers = ['Sl', 'Village', 'Teacher', 'Salary (Rs)', 'Status', 'Expenses', 'Total'];
+    const colWidths = [30, 90, 90, 75, 60, 70, 80];
+    const rows = items.map((item, idx) => [
+      String(idx + 1),
+      item.gram,
+      item.teacher,
+      formatCurrency(item.salary),
+      item.status.charAt(0).toUpperCase() + item.status.slice(1),
+      formatCurrency(item.expenses),
+      formatCurrency(item.total)
+    ]);
+
+    // Add subtotal
+    const tSalary = items.reduce((s, i) => s + i.salary, 0);
+    const tExp = items.reduce((s, i) => s + i.expenses, 0);
+    rows.push(['', '', 'SUBTOTAL', formatCurrency(tSalary), '', formatCurrency(tExp), formatCurrency(tSalary + tExp)]);
+
+    y = drawTable(doc, startX, y, headers, rows, colWidths);
+    y += 10;
+  });
+
+  // Trust-level expenses section
+  if (trustExpenses.length > 0) {
+    if (y + 80 > doc.page.height - 60) {
+      doc.addPage();
+      y = 50;
+    }
+    y = drawSectionHeading(doc, 'Trust Level Expenses', y);
+    const teHeaders = ['Sl', 'Description', 'Amount (Rs)'];
+    const teWidths = [40, 350, 105];
+    const teRows = trustExpenses.map((e, i) => [String(i + 1), e.description, formatCurrency(e.amount)]);
+    teRows.push(['', 'TOTAL', formatCurrency(trustTotal)]);
+    y = drawTable(doc, startX, y, teHeaders, teRows, teWidths);
+    y += 10;
+  }
+
+  // Grand total box
+  if (y + 40 > doc.page.height - 60) {
+    doc.addPage();
+    y = 50;
+  }
+  const gt = grandSalary + grandExpenses + trustTotal;
+  doc.font('Helvetica-Bold').fontSize(12).fillColor('#1a5276')
+    .text('GRAND TOTAL: ' + formatCurrency(gt), startX, y, {
+      width: doc.page.width - doc.page.margins.left - doc.page.margins.right,
+      align: 'right'
+    });
+
+  // Footer
+  y += 30;
+  doc.font('Helvetica').fontSize(7).fillColor('#999999')
+    .text('This is a system-generated report. For queries contact Trust administration.', startX, y);
+}
 
 module.exports = router;

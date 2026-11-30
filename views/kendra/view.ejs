@@ -240,7 +240,7 @@
           <% photos.forEach(function(photo) { %>
             <div class="col-6 col-sm-4 col-md-3 col-lg-2">
               <div class="card border-0">
-                <img src="<%= photo.url || photo.path %>" class="card-img-top rounded"
+                <img src="<%= photo.photo_path || photo.path %>" class="card-img-top rounded"
                      alt="<%= photo.caption || 'Kendra photo' %>"
                      style="height: 150px; object-fit: cover; cursor: pointer;"
                      data-bs-toggle="modal" data-bs-target="#photoModal"

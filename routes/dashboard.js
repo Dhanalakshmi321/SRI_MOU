@@ -9,7 +9,6 @@ router.use(ensureAuthenticated);
 // GET /dashboard - render main dashboard with stats
 router.get('/', (req, res) => {
   try {
-    // Current month boundaries (YYYY-MM-01 to end of month)
     const now = new Date();
     const year = now.getFullYear();
     const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -20,7 +19,7 @@ router.get('/', (req, res) => {
 
     // Total active kendras count
     const totalKendras = db.prepare(
-      'SELECT COUNT(*) AS count FROM kendras WHERE is_active = 1'
+      'SELECT COUNT(*) AS count FROM kalika_kendras WHERE is_active = 1'
     ).get().count;
 
     // Total students count
@@ -30,29 +29,27 @@ router.get('/', (req, res) => {
 
     // Current month expenses total
     const monthlyExpenses = db.prepare(
-      'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE expense_date >= ? AND expense_date < ?'
+      'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE date >= ? AND date < ?'
     ).get(monthStart, nextMonth).total;
 
     // Pending salary payments count
     const pendingSalaries = db.prepare(
-      "SELECT COUNT(*) AS count FROM salaries WHERE status = 'pending'"
+      "SELECT COUNT(*) AS count FROM salary_payments WHERE status = 'pending'"
     ).get().count;
 
     // Recent 5 kendra photos
     const recentPhotos = db.prepare(
       `SELECT p.*, k.name AS kendra_name
-       FROM photos p
-       LEFT JOIN kendras k ON p.kendra_id = k.id
-       ORDER BY p.uploaded_at DESC
+       FROM kendra_photos p
+       LEFT JOIN kalika_kendras k ON p.kendra_id = k.id
+       ORDER BY p.created_at DESC
        LIMIT 5`
     ).all();
 
-    // Upcoming/recent meetings (5 most recent upcoming or past meetings)
+    // Recent meetings
     const meetings = db.prepare(
-      `SELECT m.*, k.name AS kendra_name
-       FROM meetings m
-       LEFT JOIN kendras k ON m.kendra_id = k.id
-       ORDER BY m.meeting_date DESC
+      `SELECT * FROM meetings
+       ORDER BY meeting_date DESC
        LIMIT 5`
     ).all();
 
@@ -60,16 +57,16 @@ router.get('/', (req, res) => {
     const expenseBreakdown = db.prepare(
       `SELECT category, COALESCE(SUM(amount), 0) AS total
        FROM expenses
-       WHERE expense_date >= ? AND expense_date < ?
+       WHERE date >= ? AND date < ?
        GROUP BY category
        ORDER BY total DESC`
     ).all(monthStart, nextMonth);
 
     // Active kendras list with student counts
     const kendrasWithStudents = db.prepare(
-      `SELECT k.id, k.name, k.location,
+      `SELECT k.id, k.name, k.gram, k.taluka, k.jilla,
               COUNT(s.id) AS student_count
-       FROM kendras k
+       FROM kalika_kendras k
        LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
        WHERE k.is_active = 1
        GROUP BY k.id

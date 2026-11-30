@@ -27,6 +27,7 @@
                   <option value="kendra">Kendra Monthly Report</option>
                   <option value="trust_overview">Trust Overview Report</option>
                   <option value="expense">Expense Report</option>
+                  <option value="taluk-wise">Taluk-wise Expense Report</option>
                 </select>
               </div>
 
@@ -110,6 +111,15 @@
             <div>
               <strong>This Month Expenses</strong>
               <small class="d-block text-muted">Financial summary</small>
+            </div>
+          </a>
+
+          <a href="/reports/taluk-wise?month=<%= thisMonth %>&year=<%= thisYear %>"
+             class="quick-action">
+            <i class="bi bi-map fs-5 text-primary"></i>
+            <div>
+              <strong>Taluk-wise Report</strong>
+              <small class="d-block text-muted">Expenses by taluk</small>
             </div>
           </a>
 

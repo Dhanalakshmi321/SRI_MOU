@@ -62,40 +62,43 @@
       <% photos.forEach(function(photo) { %>
         <div class="col-12 col-sm-6 col-md-4 col-lg-3">
           <div class="card shadow-sm h-100">
-            <img src="<%= photo.url || photo.path %>"
+            <img src="<%= photo.photo_path || photo.path || photo.url %>"
                  class="card-img-top"
                  alt="<%= photo.caption || 'Kendra photo' %>"
                  style="height: 200px; object-fit: cover; cursor: pointer;"
                  data-bs-toggle="modal" data-bs-target="#photoModal"
-                 onclick="document.getElementById('modalImage').src=this.src; document.getElementById('modalCaption').textContent='<%= (photo.caption || '').replace(/'/g, "\\'") %>';">
+                 onclick="document.getElementById('modalImage').src=this.src; document.getElementById('modalCaption').textContent=this.alt;">
             <div class="card-body p-2">
               <% if (photo.kendra_name) { %>
                 <span class="badge bg-success mb-1"><%= photo.kendra_name %></span>
               <% } %>
-              <% if (photo.date) { %>
+              <% if (photo.photo_date || photo.date || photo.created_at) { %>
                 <small class="text-muted d-block">
-                  <i class="bi bi-calendar me-1"></i><%= new Date(photo.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %>
+                  <i class="fas fa-calendar me-1"></i><%= new Date(photo.photo_date || photo.date || photo.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %>
                 </small>
               <% } %>
               <% if (photo.caption) { %>
                 <p class="mb-1 small text-truncate" title="<%= photo.caption %>"><%= photo.caption %></p>
               <% } %>
-              <% if (photo.uploaded_by_name) { %>
+              <% if (photo.uploaded_by) { %>
                 <small class="text-muted">
-                  <i class="bi bi-person me-1"></i><%= photo.uploaded_by_name %>
+                  <i class="fas fa-user me-1"></i><%= photo.uploaded_by %>
                 </small>
               <% } %>
             </div>
-            <% if (user && (user.role === 'admin' || user.id === photo.uploaded_by)) { %>
-              <div class="card-footer bg-white border-top-0 p-2 text-end">
+            <div class="card-footer bg-white border-top-0 p-2 d-flex justify-content-between">
+              <a href="<%= photo.photo_path || photo.path %>" download class="btn btn-sm btn-outline-primary">
+                <i class="fas fa-download me-1"></i> Download
+              </a>
+              <% if (user && (user.role === 'admin')) { %>
                 <form method="POST" action="/photos/<%= photo.id %>/delete" class="d-inline"
                       onsubmit="return confirm('Are you sure you want to delete this photo?');">
                   <button type="submit" class="btn btn-sm btn-outline-danger">
-                    <i class="bi bi-trash me-1"></i> Delete
+                    <i class="fas fa-trash me-1"></i> Delete
                   </button>
                 </form>
-              </div>
-            <% } %>
+              <% } %>
+            </div>
           </div>
         </div>
       <% }); %>

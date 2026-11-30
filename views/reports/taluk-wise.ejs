@@ -1,0 +1,243 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <!-- Page Header -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h2 class="mb-2 mb-md-0">
+      <i class="fas fa-map-marked-alt me-2" style="color: var(--primary);"></i>Taluk-wise Expense Report
+    </h2>
+    <% if (typeof talukData !== 'undefined' && talukData && talukData.length > 0) { %>
+      <a href="/reports/generate?type=taluk-wise&month=<%= filters.month %>&year=<%= filters.year %>"
+         class="btn btn-accent" target="_blank">
+        <i class="fas fa-file-pdf me-1"></i> Download PDF
+      </a>
+    <% } %>
+  </div>
+
+  <!-- Month/Year Selector -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <form method="GET" action="/reports/taluk-wise" class="row g-3 align-items-end">
+        <div class="col-12 col-sm-4 col-md-3">
+          <label for="month" class="form-label">Month</label>
+          <select class="form-select" id="month" name="month" required>
+            <%
+              const monthNames = ['January','February','March','April','May','June',
+                'July','August','September','October','November','December'];
+              const selMonth = (typeof filters !== 'undefined' && filters.month) ? filters.month : (new Date().getMonth() + 1);
+            %>
+            <% for (let i = 1; i <= 12; i++) { %>
+              <option value="<%= i %>" <%= (selMonth == i) ? 'selected' : '' %>>
+                <%= monthNames[i - 1] %>
+              </option>
+            <% } %>
+          </select>
+        </div>
+        <div class="col-12 col-sm-4 col-md-3">
+          <label for="year" class="form-label">Year</label>
+          <select class="form-select" id="year" name="year" required>
+            <%
+              const currentYear = new Date().getFullYear();
+              const selYear = (typeof filters !== 'undefined' && filters.year) ? filters.year : currentYear;
+            %>
+            <% for (let y = currentYear; y >= currentYear - 2; y--) { %>
+              <option value="<%= y %>" <%= (selYear == y) ? 'selected' : '' %>>
+                <%= y %>
+              </option>
+            <% } %>
+          </select>
+        </div>
+        <div class="col-12 col-sm-4 col-md-3">
+          <button type="submit" class="btn btn-primary w-100">
+            <i class="fas fa-sync-alt me-1"></i> Generate
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <% if (typeof talukData !== 'undefined' && talukData && talukData.length > 0) { %>
+
+    <!-- Display Period -->
+    <p class="text-muted mb-4">
+      <i class="fas fa-calendar-alt me-1"></i>
+      Showing data for <strong><%= monthNames[(selMonth || 1) - 1] %> <%= selYear %></strong>
+      &mdash; Yadgir District, Karnataka
+    </p>
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-lg-3">
+        <div class="card stat-card green p-3">
+          <div class="stat-label">Total Kendras</div>
+          <div class="stat-value"><%= typeof totalKendras !== 'undefined' ? totalKendras : 0 %></div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card stat-card blue p-3">
+          <div class="stat-label">Total Salary</div>
+          <div class="stat-value" style="font-size: 1.5rem;">
+            &#8377;<%= typeof totalSalary !== 'undefined' ? Number(totalSalary).toLocaleString('en-IN') : '0' %>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card stat-card orange p-3">
+          <div class="stat-label">Total Expenses</div>
+          <div class="stat-value" style="font-size: 1.5rem;">
+            &#8377;<%= typeof totalExpenses !== 'undefined' ? Number(totalExpenses).toLocaleString('en-IN') : '0' %>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card p-3" style="border-left: 4px solid var(--primary); border-radius: var(--radius);">
+          <div class="stat-label">Grand Total</div>
+          <div class="stat-value" style="font-size: 1.5rem; color: var(--primary);">
+            &#8377;<%= typeof grandTotal !== 'undefined' ? Number(grandTotal).toLocaleString('en-IN') : '0' %>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Taluk-wise Sections -->
+    <% talukData.forEach(function(taluk, tIndex) { %>
+      <div class="card shadow-sm mb-4">
+        <div class="card-header py-3" style="background: linear-gradient(135deg, var(--primary), var(--primary-light)); color: #fff;">
+          <div class="d-flex justify-content-between align-items-center">
+            <h5 class="mb-0">
+              <i class="fas fa-map-marker-alt me-2"></i><%= taluk.taluka %>
+            </h5>
+            <span class="badge bg-light text-dark rounded-pill px-3 py-2">
+              <i class="fas fa-school me-1"></i><%= taluk.kendraCount %> Kendra<%= taluk.kendraCount !== 1 ? 's' : '' %>
+            </span>
+          </div>
+        </div>
+        <div class="card-body p-0">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead class="table-light">
+                <tr>
+                  <th style="width: 50px;">Sl No</th>
+                  <th>Village (Gram)</th>
+                  <th>Teacher Name</th>
+                  <th class="text-end">Salary (&#8377;)</th>
+                  <th class="text-center">Salary Status</th>
+                  <th class="text-end">Other Expenses (&#8377;)</th>
+                  <th class="text-end">Total (&#8377;)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% if (taluk.kendras && taluk.kendras.length > 0) { %>
+                  <% taluk.kendras.forEach(function(kendra, kIndex) { %>
+                    <tr>
+                      <td><%= kIndex + 1 %></td>
+                      <td><%= kendra.gram || '-' %></td>
+                      <td><%= kendra.teacher_name || '-' %></td>
+                      <td class="text-end text-nowrap">
+                        &#8377;<%= kendra.salary_amount ? Number(kendra.salary_amount).toLocaleString('en-IN') : '0' %>
+                      </td>
+                      <td class="text-center">
+                        <% if (kendra.salary_status === 'paid') { %>
+                          <span class="badge bg-success rounded-pill px-3">
+                            <i class="fas fa-check-circle me-1"></i>Paid
+                          </span>
+                        <% } else if (kendra.salary_status === 'pending') { %>
+                          <span class="badge bg-warning text-dark rounded-pill px-3">
+                            <i class="fas fa-clock me-1"></i>Pending
+                          </span>
+                        <% } else { %>
+                          <span class="badge bg-secondary rounded-pill px-3">
+                            <%= kendra.salary_status || 'N/A' %>
+                          </span>
+                        <% } %>
+                      </td>
+                      <td class="text-end text-nowrap">
+                        &#8377;<%= kendra.expenses_total ? Number(kendra.expenses_total).toLocaleString('en-IN') : '0' %>
+                      </td>
+                      <td class="text-end text-nowrap fw-semibold">
+                        &#8377;<%= Number((kendra.salary_amount || 0) + (kendra.expenses_total || 0)).toLocaleString('en-IN') %>
+                      </td>
+                    </tr>
+                  <% }); %>
+                <% } else { %>
+                  <tr>
+                    <td colspan="7" class="text-center text-muted py-3">No kendras in this taluka</td>
+                  </tr>
+                <% } %>
+              </tbody>
+              <tfoot style="background-color: #f0f7f0;">
+                <tr>
+                  <td colspan="3" class="fw-bold" style="color: var(--primary);">
+                    <i class="fas fa-calculator me-1"></i> <%= taluk.taluka %> Total
+                  </td>
+                  <td class="text-end fw-bold text-nowrap" style="color: var(--primary);">
+                    &#8377;<%= taluk.totalSalary ? Number(taluk.totalSalary).toLocaleString('en-IN') : '0' %>
+                  </td>
+                  <td></td>
+                  <td class="text-end fw-bold text-nowrap" style="color: var(--primary);">
+                    &#8377;<%= taluk.totalExpenses ? Number(taluk.totalExpenses).toLocaleString('en-IN') : '0' %>
+                  </td>
+                  <td class="text-end fw-bold text-nowrap" style="color: var(--primary);">
+                    &#8377;<%= taluk.totalAmount ? Number(taluk.totalAmount).toLocaleString('en-IN') : '0' %>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+    <% }); %>
+
+    <!-- Grand Total Card -->
+    <div class="card shadow-sm border-0 mb-4" style="background: linear-gradient(135deg, var(--primary-dark), var(--primary)); color: #fff;">
+      <div class="card-body py-4">
+        <div class="row align-items-center">
+          <div class="col-md-6">
+            <h4 class="mb-1">
+              <i class="fas fa-rupee-sign me-2"></i>Grand Total &mdash; All Talukas
+            </h4>
+            <p class="mb-0 opacity-75">
+              <%= monthNames[(selMonth || 1) - 1] %> <%= selYear %> &bull;
+              <%= typeof totalKendras !== 'undefined' ? totalKendras : 0 %> Kendras across
+              <%= talukData.length %> Taluka<%= talukData.length !== 1 ? 's' : '' %>
+            </p>
+          </div>
+          <div class="col-md-6 text-md-end mt-3 mt-md-0">
+            <div class="d-inline-flex flex-column flex-sm-row gap-3 gap-sm-4">
+              <div>
+                <small class="d-block opacity-75">Salary</small>
+                <span class="fs-5 fw-bold">&#8377;<%= typeof totalSalary !== 'undefined' ? Number(totalSalary).toLocaleString('en-IN') : '0' %></span>
+              </div>
+              <div>
+                <small class="d-block opacity-75">Expenses</small>
+                <span class="fs-5 fw-bold">&#8377;<%= typeof totalExpenses !== 'undefined' ? Number(totalExpenses).toLocaleString('en-IN') : '0' %></span>
+              </div>
+              <div>
+                <small class="d-block opacity-75">Total</small>
+                <span class="display-6 fw-bold">&#8377;<%= typeof grandTotal !== 'undefined' ? Number(grandTotal).toLocaleString('en-IN') : '0' %></span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  <% } else { %>
+
+    <!-- Empty State -->
+    <div class="card shadow-sm">
+      <div class="card-body text-center py-5">
+        <i class="fas fa-map display-4 text-muted"></i>
+        <h5 class="mt-3">No data available for the selected period</h5>
+        <p class="text-muted mb-0">
+          Select a month and year above, then click "Generate" to view the taluk-wise expense report.
+        </p>
+      </div>
+    </div>
+
+  <% } %>
+
+</div>
+
+<%- include('../partials/footer') %>
