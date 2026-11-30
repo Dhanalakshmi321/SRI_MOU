@@ -170,17 +170,33 @@ router.post('/add', ensureAdmin, function (req, res) {
         });
       }
 
-      // Save speech if provided
-      if (req.body.speaker_name && req.body.speaker_name.trim()) {
-        db.prepare(
+      // Save speakers (supports multiple via arrays)
+      var speakerNames = req.body['speaker_name[]'] || req.body.speaker_name;
+      var speakerDesignations = req.body['speaker_designation[]'] || req.body.speaker_designation;
+      var speakerTopics = req.body['speaker_topic[]'] || req.body.speaker_topic;
+      var speechSummaries = req.body['speech_summary[]'] || req.body.speech_summary;
+
+      // Normalize to arrays
+      if (speakerNames && !Array.isArray(speakerNames)) speakerNames = [speakerNames];
+      if (speakerDesignations && !Array.isArray(speakerDesignations)) speakerDesignations = [speakerDesignations];
+      if (speakerTopics && !Array.isArray(speakerTopics)) speakerTopics = [speakerTopics];
+      if (speechSummaries && !Array.isArray(speechSummaries)) speechSummaries = [speechSummaries];
+
+      if (speakerNames && speakerNames.length > 0) {
+        var insertSpeech = db.prepare(
           'INSERT INTO meeting_speeches (meeting_id, speaker_name, speaker_designation, topic, summary) VALUES (?, ?, ?, ?, ?)'
-        ).run(
-          meetingId,
-          req.body.speaker_name.trim(),
-          req.body.speaker_designation || null,
-          req.body.speaker_topic || null,
-          req.body.speech_summary || null
         );
+        speakerNames.forEach(function(name, i) {
+          if (name && name.trim()) {
+            insertSpeech.run(
+              meetingId,
+              name.trim(),
+              (speakerDesignations && speakerDesignations[i]) ? speakerDesignations[i] : null,
+              (speakerTopics && speakerTopics[i]) ? speakerTopics[i] : null,
+              (speechSummaries && speechSummaries[i]) ? speechSummaries[i] : null
+            );
+          }
+        });
       }
 
       // Save resource paper if uploaded

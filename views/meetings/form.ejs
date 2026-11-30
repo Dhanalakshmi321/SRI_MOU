@@ -68,35 +68,74 @@
 
     <!-- Guests & Speeches -->
     <div class="card shadow-sm mb-4">
-      <div class="card-header bg-white">
+      <div class="card-header bg-white d-flex justify-content-between align-items-center">
         <h5 class="mb-0"><i class="fas fa-users me-2 text-info"></i>Guests & Speeches</h5>
+        <button type="button" class="btn btn-sm btn-success" id="addSpeakerBtn">
+          <i class="fas fa-plus me-1"></i> Add More Speakers
+        </button>
       </div>
       <div class="card-body">
-        <div class="row g-3">
-          <div class="col-12">
-            <label for="guests" class="form-label fw-bold">Guests</label>
-            <textarea class="form-control" id="guests" name="guests" rows="2"
-                      placeholder="Enter guest names separated by commas (e.g., Mr. Sharma, Dr. Patil)"><%= (mode === 'edit' && meeting) ? (meeting.guestsStr || meeting.guests || '') : '' %></textarea>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-bold">Speaker Name</label>
-            <input type="text" class="form-control" name="speaker_name" placeholder="Guest speaker name">
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-bold">Speaker Designation</label>
-            <input type="text" class="form-control" name="speaker_designation" placeholder="e.g., Block Education Officer">
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-bold">Speech Topic</label>
-            <input type="text" class="form-control" name="speaker_topic" placeholder="Topic of the speech">
-          </div>
-          <div class="col-12">
-            <label class="form-label fw-bold">Speech Summary</label>
-            <textarea class="form-control" name="speech_summary" rows="3" placeholder="Brief summary of the speech..."></textarea>
+        <!-- Guest Names -->
+        <div class="mb-4">
+          <label for="guests" class="form-label fw-bold">Guest Names</label>
+          <textarea class="form-control" id="guests" name="guests" rows="2"
+                    placeholder="Enter guest names separated by commas (e.g., Mr. Sharma, Dr. Patil, Mrs. Reddy)"><%= (mode === 'edit' && meeting) ? (meeting.guestsStr || meeting.guests || '') : '' %></textarea>
+          <div class="form-text">These are attendees/guests. Add speakers with details below.</div>
+        </div>
+
+        <!-- Speakers Container -->
+        <div id="speakersContainer">
+          <!-- Speaker 1 -->
+          <div class="speaker-entry border rounded p-3 mb-3 bg-light">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="mb-0 text-primary"><i class="fas fa-microphone me-2"></i>Speaker 1</h6>
+            </div>
+            <div class="row g-2">
+              <div class="col-md-4">
+                <label class="form-label fw-bold small">Speaker Name</label>
+                <input type="text" class="form-control" name="speaker_name[]" placeholder="Full name">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-bold small">Designation</label>
+                <input type="text" class="form-control" name="speaker_designation[]" placeholder="e.g., Block Education Officer">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label fw-bold small">Speech Topic</label>
+                <input type="text" class="form-control" name="speaker_topic[]" placeholder="Topic of the speech">
+              </div>
+              <div class="col-12">
+                <label class="form-label fw-bold small">Speech Summary</label>
+                <textarea class="form-control" name="speech_summary[]" rows="2" placeholder="Brief summary of the speech..."></textarea>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </div>
+
+    <script>
+      var speakerCount = 1;
+      document.getElementById('addSpeakerBtn').addEventListener('click', function() {
+        speakerCount++;
+        var container = document.getElementById('speakersContainer');
+        var div = document.createElement('div');
+        div.className = 'speaker-entry border rounded p-3 mb-3 bg-light';
+        div.innerHTML = '<div class="d-flex justify-content-between align-items-center mb-2">' +
+          '<h6 class="mb-0 text-primary"><i class="fas fa-microphone me-2"></i>Speaker ' + speakerCount + '</h6>' +
+          '<button type="button" class="btn btn-sm btn-outline-danger remove-speaker"><i class="fas fa-times"></i> Remove</button>' +
+          '</div>' +
+          '<div class="row g-2">' +
+          '<div class="col-md-4"><label class="form-label fw-bold small">Speaker Name</label><input type="text" class="form-control" name="speaker_name[]" placeholder="Full name"></div>' +
+          '<div class="col-md-4"><label class="form-label fw-bold small">Designation</label><input type="text" class="form-control" name="speaker_designation[]" placeholder="e.g., BEO"></div>' +
+          '<div class="col-md-4"><label class="form-label fw-bold small">Speech Topic</label><input type="text" class="form-control" name="speaker_topic[]" placeholder="Topic"></div>' +
+          '<div class="col-12"><label class="form-label fw-bold small">Speech Summary</label><textarea class="form-control" name="speech_summary[]" rows="2" placeholder="Brief summary..."></textarea></div>' +
+          '</div>';
+        container.appendChild(div);
+        div.querySelector('.remove-speaker').addEventListener('click', function() {
+          div.remove();
+        });
+      });
+    </script>
 
     <!-- Photos Upload -->
     <div class="card shadow-sm mb-4 border-primary">
