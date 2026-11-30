@@ -17,7 +17,7 @@
     </div>
     <% if (user && user.role === 'admin') { %>
       <div class="d-flex gap-2">
-        <form method="POST" action="/kendra/<%= kendra.id %>/toggle-status" class="d-inline">
+        <form method="POST" action="/kendra/<%= kendra.id %>/toggle-active" class="d-inline">
           <button type="submit" class="btn btn-sm <%= kendra.is_active ? 'btn-outline-warning' : 'btn-outline-success' %>">
             <i class="bi bi-toggle-<%= kendra.is_active ? 'on' : 'off' %> me-1"></i>
             <%= kendra.is_active ? 'Deactivate' : 'Activate' %>

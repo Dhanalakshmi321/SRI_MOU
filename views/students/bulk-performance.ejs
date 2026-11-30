@@ -2,13 +2,13 @@
 
 <div class="container-fluid px-3 px-md-4 py-4">
 
-  <a href="/kendras/<%= kendra.id %>" class="btn btn-outline-secondary btn-sm mb-3">
+  <a href="/kendra/<%= kendra.id %>" class="btn btn-outline-secondary btn-sm mb-3">
     <i class="bi bi-arrow-left me-1"></i> Back to Kendra
   </a>
 
   <h2 class="mb-4">Monthly Performance Entry - <%= kendra.name %></h2>
 
-  <form method="POST" action="/kendras/<%= kendra.id %>/bulk-performance">
+  <form method="POST" action="/students/bulk-performance/<%= kendra.id %>/bulk-performance">
 
     <!-- Month/Year Selectors -->
     <div class="card mb-4">
@@ -154,7 +154,7 @@
         <button type="submit" class="btn btn-primary btn-lg">
           <i class="bi bi-check-all me-1"></i> Save All
         </button>
-        <a href="/kendras/<%= kendra.id %>" class="btn btn-outline-secondary btn-lg">Cancel</a>
+        <a href="/kendra/<%= kendra.id %>" class="btn btn-outline-secondary btn-lg">Cancel</a>
       </div>
 
     <% } else { %>
