@@ -171,82 +171,103 @@
     </div>
   </div>
 
-  <!-- Photos Section -->
+  <!-- Upload Photos Section (Always Visible) -->
+  <div class="card shadow-sm mb-4 border-primary">
+    <div class="card-header bg-primary text-white">
+      <h5 class="mb-0"><i class="fas fa-cloud-upload-alt me-2"></i>Upload Meeting Photos</h5>
+    </div>
+    <div class="card-body">
+      <form method="POST" action="/meetings/<%= meeting.id %>/upload-photos" enctype="multipart/form-data">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-5">
+            <label for="photos" class="form-label fw-bold">Select Photos *</label>
+            <input type="file" class="form-control" id="photos" name="photos"
+                   accept="image/*" multiple required>
+            <div class="form-text">Select up to 10 images (JPG, PNG). Multiple selection allowed.</div>
+          </div>
+          <div class="col-md-4">
+            <label for="caption" class="form-label fw-bold">Caption</label>
+            <input type="text" class="form-control" id="caption" name="caption"
+                   placeholder="e.g., Monthly meeting October 2026">
+          </div>
+          <div class="col-md-3">
+            <button type="submit" class="btn btn-success btn-lg w-100">
+              <i class="fas fa-upload me-2"></i> Upload Photos
+            </button>
+          </div>
+        </div>
+        <!-- Photo Preview -->
+        <div class="row g-2 mt-2" id="photoPreview"></div>
+      </form>
+      <script>
+        document.getElementById('photos').addEventListener('change', function() {
+          var preview = document.getElementById('photoPreview');
+          preview.innerHTML = '';
+          Array.from(this.files).forEach(function(file) {
+            if (file.type.startsWith('image/')) {
+              var reader = new FileReader();
+              reader.onload = function(e) {
+                var div = document.createElement('div');
+                div.className = 'col-3 col-md-2';
+                div.innerHTML = '<img src="' + e.target.result + '" class="img-thumbnail" style="height:80px;object-fit:cover;width:100%"><small class="d-block text-truncate text-muted">' + file.name + '</small>';
+                preview.appendChild(div);
+              };
+              reader.readAsDataURL(file);
+            }
+          });
+        });
+      </script>
+    </div>
+  </div>
+
+  <!-- Uploaded Photos Gallery -->
   <div class="card shadow-sm mb-4">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
-      <div class="d-flex align-items-center gap-2 mb-2 mb-sm-0">
-        <h6 class="mb-0"><i class="bi bi-camera me-2"></i>Photos</h6>
+      <div class="d-flex align-items-center gap-2">
+        <h5 class="mb-0"><i class="fas fa-images me-2 text-info"></i>Meeting Photos</h5>
         <span class="badge bg-info rounded-pill"><%= photos ? photos.length : 0 %></span>
       </div>
-      <% if (user && user.role === 'admin') { %>
-        <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#uploadPhotosForm">
-          <i class="bi bi-upload me-1"></i> Upload Photos
-        </button>
-      <% } %>
     </div>
     <div class="card-body">
       <% if (photos && photos.length > 0) { %>
         <div class="row g-3">
           <% photos.forEach(function(photo) { %>
             <div class="col-6 col-sm-4 col-md-3">
-              <div class="card border-0 position-relative">
-                <img src="<%= photo.url || photo.path %>" class="card-img-top rounded"
+              <div class="card shadow-sm h-100">
+                <img src="<%= photo.photo_path || photo.path %>" class="card-img-top"
                      alt="<%= photo.caption || 'Meeting photo' %>"
-                     style="height: 150px; object-fit: cover; cursor: pointer;"
+                     style="height: 180px; object-fit: cover; cursor: pointer;"
                      data-bs-toggle="modal" data-bs-target="#photoModal"
-                     onclick="document.getElementById('modalImage').src=this.src; document.getElementById('modalCaption').textContent='<%= (photo.caption || '').replace(/'/g, "\\'") %>';">
-                <% if (photo.caption) { %>
-                  <small class="text-muted mt-1 d-block text-truncate"><%= photo.caption %></small>
-                <% } %>
-                <% if (user && user.role === 'admin') { %>
-                  <form method="POST" action="/meetings/photo/<%= photo.id %>/delete"
-                        class="position-absolute top-0 end-0 m-1">
-                    <button type="submit" class="btn btn-sm btn-danger opacity-75"
-                            onclick="return confirm('Delete this photo?')"
-                            style="font-size: 0.7rem; padding: 2px 6px;">
-                      <i class="bi bi-trash"></i>
-                    </button>
-                  </form>
-                <% } %>
+                     onclick="document.getElementById('modalImage').src=this.src;">
+                <div class="card-body p-2">
+                  <% if (photo.caption) { %>
+                    <small class="text-muted d-block text-truncate"><%= photo.caption %></small>
+                  <% } %>
+                </div>
+                <div class="card-footer bg-white p-2 d-flex justify-content-between">
+                  <a href="<%= photo.photo_path || photo.path %>" download class="btn btn-sm btn-outline-primary">
+                    <i class="fas fa-download"></i> Download
+                  </a>
+                  <% if (user && user.role === 'admin') { %>
+                    <form method="POST" action="/meetings/photo/<%= photo.id %>/delete" class="d-inline"
+                          onsubmit="return confirm('Delete this photo?');">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    </form>
+                  <% } %>
+                </div>
               </div>
             </div>
           <% }); %>
         </div>
       <% } else { %>
-        <div class="text-center py-3">
-          <i class="bi bi-image display-6 text-muted"></i>
-          <p class="text-muted mt-2 mb-0">No photos uploaded yet.</p>
+        <div class="text-center py-4">
+          <i class="fas fa-images fa-3x text-muted mb-3"></i>
+          <h5 class="text-muted">No photos uploaded yet</h5>
+          <p class="text-muted mb-0">Use the upload form above to add meeting photos</p>
         </div>
       <% } %>
-
-      <!-- Upload Photos Collapsible Form -->
-      <div class="collapse mt-3" id="uploadPhotosForm">
-        <div class="card">
-          <div class="card-body">
-            <h6 class="mb-3">Upload Meeting Photos</h6>
-            <form method="POST" action="/meetings/<%= meeting.id %>/upload-photos" enctype="multipart/form-data">
-              <div class="row g-3">
-                <div class="col-12">
-                  <label for="photos" class="form-label">Select Photos</label>
-                  <input type="file" class="form-control" id="photos" name="photos"
-                         accept="image/*" multiple required>
-                  <div class="form-text">You can select multiple images at once.</div>
-                </div>
-                <div class="col-12">
-                  <label for="caption" class="form-label">Caption</label>
-                  <input type="text" class="form-control" id="caption" name="caption"
-                         placeholder="Enter a caption for these photos">
-                </div>
-                <div class="col-12">
-                  <button type="submit" class="btn btn-primary">
-                    <i class="bi bi-upload me-1"></i> Upload Photos
-                  </button>
-                </div>
-              </div>
-            </form>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 
