@@ -223,6 +223,339 @@
       </div>
     </div>
 
+    <!-- ============================================================ -->
+    <!-- MONTHLY REPORT SECTIONS -->
+    <!-- ============================================================ -->
+
+    <hr class="my-4">
+    <h3 class="mb-4" style="color: var(--primary-dark);">
+      <i class="fas fa-clipboard-list me-2"></i>Monthly Report Details
+    </h3>
+
+    <!-- 1. Active Kendras & 2. Students Summary -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+          <div class="card-header bg-success text-white">
+            <h5 class="mb-0"><i class="fas fa-school me-2"></i>1. Active Kalika Kendras</h5>
+          </div>
+          <div class="card-body text-center">
+            <div class="display-4 fw-bold text-success"><%= totalKendras %></div>
+            <p class="text-muted mb-0">Kendras currently active across <%= talukData.length %> Talukas</p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card shadow-sm h-100">
+          <div class="card-header bg-primary text-white">
+            <h5 class="mb-0"><i class="fas fa-user-graduate me-2"></i>2. Number of Students</h5>
+          </div>
+          <div class="card-body text-center">
+            <div class="display-4 fw-bold text-primary"><%= typeof totalStudents !== 'undefined' ? totalStudents : 0 %></div>
+            <p class="text-muted mb-0">Students enrolled across all Kendras</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Honorary Payment & Signature Status -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-warning text-dark">
+        <h5 class="mb-0"><i class="fas fa-file-signature me-2"></i>3. Honorary Payment - Signature Status</h5>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead class="table-dark">
+              <tr>
+                <th>Sl</th>
+                <th>Taluka</th>
+                <th>Village</th>
+                <th>Teacher Name</th>
+                <th>Amount (₹)</th>
+                <th>Payment Status</th>
+                <th>Signature</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% let slNo = 0; %>
+              <% talukData.forEach(function(taluk) { %>
+                <% taluk.kendras.forEach(function(k) { slNo++; %>
+                  <tr>
+                    <td><%= slNo %></td>
+                    <td><%= taluk.taluka %></td>
+                    <td><%= k.gram %></td>
+                    <td><%= k.teacher_name %></td>
+                    <td>₹<%= Number(k.salary_amount).toLocaleString('en-IN') %></td>
+                    <td>
+                      <% if (k.salary_status === 'paid') { %>
+                        <span class="badge bg-success">Paid</span>
+                      <% } else if (k.salary_status === 'partial') { %>
+                        <span class="badge bg-warning text-dark">Partial</span>
+                      <% } else { %>
+                        <span class="badge bg-danger">Pending</span>
+                      <% } %>
+                    </td>
+                    <td>
+                      <% if (k.signature_received) { %>
+                        <span class="text-success"><i class="fas fa-check-circle fa-lg"></i> Received</span>
+                      <% } else { %>
+                        <span class="text-danger"><i class="fas fa-times-circle fa-lg"></i> Pending</span>
+                      <% } %>
+                    </td>
+                  </tr>
+                <% }); %>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Vouchers for Expenditure -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-info text-white">
+        <h5 class="mb-0"><i class="fas fa-receipt me-2"></i>4. Vouchers & Expenditure Details</h5>
+      </div>
+      <div class="card-body p-0">
+        <% if (typeof vouchers !== 'undefined' && vouchers && vouchers.length > 0) { %>
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead class="table-dark">
+                <tr>
+                  <th>Date</th>
+                  <th>Description</th>
+                  <th>Category</th>
+                  <th>Kendra</th>
+                  <th>Receipt #</th>
+                  <th>Amount (₹)</th>
+                  <th>Voucher</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% vouchers.forEach(function(v) { %>
+                  <tr>
+                    <td><%= v.date ? new Date(v.date).toLocaleDateString('en-IN') : '-' %></td>
+                    <td><%= v.description || '-' %></td>
+                    <td><span class="badge bg-secondary"><%= v.category %></span></td>
+                    <td><%= v.kendra_name || 'Trust Level' %></td>
+                    <td><%= v.receipt_number || '-' %></td>
+                    <td class="fw-bold">₹<%= Number(v.amount).toLocaleString('en-IN') %></td>
+                    <td>
+                      <% if (v.voucher_image) { %>
+                        <a href="<%= v.voucher_image %>" target="_blank" class="btn btn-sm btn-outline-primary">
+                          <i class="fas fa-eye"></i> View
+                        </a>
+                      <% } else { %>
+                        <span class="text-muted">-</span>
+                      <% } %>
+                    </td>
+                  </tr>
+                <% }); %>
+              </tbody>
+              <tfoot class="table-secondary">
+                <tr>
+                  <td colspan="5" class="fw-bold text-end">Total:</td>
+                  <td class="fw-bold" colspan="2">₹<%= vouchers.reduce((s,v) => s + v.amount, 0).toLocaleString('en-IN') %></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        <% } else { %>
+          <div class="text-center py-4 text-muted">
+            <i class="fas fa-receipt fa-2x mb-2"></i>
+            <p class="mb-0">No expense vouchers recorded for this month</p>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- 5. Student Performance & Test Results -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-primary text-white">
+        <h5 class="mb-0"><i class="fas fa-graduation-cap me-2"></i>5. Student Performance - Topics & Test Results</h5>
+      </div>
+      <div class="card-body">
+        <% if (typeof performance !== 'undefined' && performance && performance.length > 0) { %>
+          <!-- Grade Summary -->
+          <div class="row g-2 mb-3">
+            <div class="col-auto"><span class="badge bg-success p-2">Grade A: <%= gradeSummary.A %></span></div>
+            <div class="col-auto"><span class="badge bg-primary p-2">Grade B: <%= gradeSummary.B %></span></div>
+            <div class="col-auto"><span class="badge bg-warning text-dark p-2">Grade C: <%= gradeSummary.C %></span></div>
+            <div class="col-auto"><span class="badge bg-orange p-2" style="background:#ff9800;color:#fff">Grade D: <%= gradeSummary.D %></span></div>
+            <div class="col-auto"><span class="badge bg-danger p-2">Grade F: <%= gradeSummary.F %></span></div>
+          </div>
+
+          <!-- Topics Covered -->
+          <% if (typeof topicsCovered !== 'undefined' && topicsCovered.length > 0) { %>
+            <div class="mb-3">
+              <strong>Topics Covered:</strong>
+              <% topicsCovered.forEach(function(t) { %>
+                <span class="badge bg-light text-dark border me-1 mb-1"><%= t %></span>
+              <% }); %>
+            </div>
+          <% } %>
+
+          <!-- Results Table -->
+          <div class="table-responsive">
+            <table class="table table-sm table-hover">
+              <thead class="table-dark">
+                <tr>
+                  <th>Kendra</th>
+                  <th>Student</th>
+                  <th>Class</th>
+                  <th>Score</th>
+                  <th>Grade</th>
+                  <th>Attendance</th>
+                  <th>Topics</th>
+                  <th>Remarks</th>
+                </tr>
+              </thead>
+              <tbody>
+                <% performance.forEach(function(p) { %>
+                  <tr>
+                    <td><small><%= p.kendra_name %></small></td>
+                    <td><%= p.student_name %></td>
+                    <td><%= p.class %></td>
+                    <td><%= p.test_score %>/<%= p.max_score %> (<%= p.max_score > 0 ? Math.round((p.test_score/p.max_score)*100) : 0 %>%)</td>
+                    <td>
+                      <span class="badge <%= p.grade === 'A' ? 'bg-success' : p.grade === 'B' ? 'bg-primary' : p.grade === 'C' ? 'bg-warning text-dark' : p.grade === 'D' ? 'bg-warning' : 'bg-danger' %>">
+                        <%= p.grade %>
+                      </span>
+                    </td>
+                    <td><%= p.attendance_days %>/<%= p.total_days %> days</td>
+                    <td><small><%= p.topics_covered || '-' %></small></td>
+                    <td><small><%= p.remarks || '-' %></small></td>
+                  </tr>
+                <% }); %>
+              </tbody>
+            </table>
+          </div>
+        <% } else { %>
+          <div class="text-center py-3 text-muted">
+            <i class="fas fa-graduation-cap fa-2x mb-2"></i>
+            <p class="mb-0">No student performance data for this month. <a href="/students">Add performance records</a></p>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- 6. Resource Papers from Monthly Meeting -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header" style="background: var(--accent); color: white;">
+        <h5 class="mb-0"><i class="fas fa-file-alt me-2"></i>6. Resource Papers from Monthly Meeting</h5>
+      </div>
+      <div class="card-body">
+        <% if (typeof resources !== 'undefined' && resources && resources.length > 0) { %>
+          <div class="list-group">
+            <% resources.forEach(function(r) { %>
+              <div class="list-group-item d-flex justify-content-between align-items-start">
+                <div>
+                  <h6 class="mb-1"><i class="fas fa-file-pdf me-2 text-danger"></i><%= r.title %></h6>
+                  <p class="mb-1 small text-muted"><%= r.description || '' %></p>
+                  <% if (r.meeting_title) { %>
+                    <small class="text-muted">Meeting: <%= r.meeting_title %> (<%= r.meeting_date ? new Date(r.meeting_date).toLocaleDateString('en-IN') : '' %>)</small>
+                  <% } %>
+                </div>
+                <% if (r.file_path) { %>
+                  <a href="<%= r.file_path %>" download class="btn btn-sm btn-outline-primary">
+                    <i class="fas fa-download"></i> Download
+                  </a>
+                <% } %>
+              </div>
+            <% }); %>
+          </div>
+        <% } else { %>
+          <div class="text-center py-3 text-muted">
+            <i class="fas fa-file-alt fa-2x mb-2"></i>
+            <p class="mb-0">No resource papers recorded for this month. <a href="/meetings">Go to Meetings</a></p>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
+    <!-- 7. Monthly Meeting - Guests, Photos & Speeches -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-dark text-white">
+        <h5 class="mb-0"><i class="fas fa-users me-2"></i>7. Monthly Meeting - Guests, Speeches & Photos</h5>
+      </div>
+      <div class="card-body">
+        <% if (typeof meetingDetails !== 'undefined' && meetingDetails && meetingDetails.length > 0) { %>
+          <% meetingDetails.forEach(function(m) { %>
+            <div class="border rounded p-3 mb-3">
+              <h5 class="text-primary"><i class="fas fa-calendar me-2"></i><%= m.title %></h5>
+              <div class="row mb-2">
+                <div class="col-md-4"><strong>Date:</strong> <%= m.meeting_date ? new Date(m.meeting_date).toLocaleDateString('en-IN', {day:'numeric', month:'long', year:'numeric'}) : '-' %></div>
+                <div class="col-md-4"><strong>Venue:</strong> <%= m.venue || '-' %></div>
+              </div>
+
+              <% if (m.agenda) { %>
+                <div class="mb-2"><strong>Agenda:</strong> <pre class="mb-0 bg-light p-2 rounded" style="white-space:pre-wrap;font-family:inherit;"><%= m.agenda %></pre></div>
+              <% } %>
+
+              <% if (m.summary) { %>
+                <div class="mb-2"><strong>Minutes/Summary:</strong> <pre class="mb-0 bg-light p-2 rounded" style="white-space:pre-wrap;font-family:inherit;"><%= m.summary %></pre></div>
+              <% } %>
+
+              <!-- Guests -->
+              <% if (m.guestList && m.guestList.length > 0) { %>
+                <div class="mb-2">
+                  <strong>Guests:</strong>
+                  <% m.guestList.forEach(function(g) { %>
+                    <span class="badge bg-info text-dark me-1"><i class="fas fa-user me-1"></i><%= g %></span>
+                  <% }); %>
+                </div>
+              <% } %>
+
+              <!-- Speeches -->
+              <% if (m.speeches && m.speeches.length > 0) { %>
+                <div class="mb-2">
+                  <strong>Speeches:</strong>
+                  <div class="row g-2 mt-1">
+                    <% m.speeches.forEach(function(s) { %>
+                      <div class="col-md-6">
+                        <div class="card border h-100">
+                          <div class="card-body p-2">
+                            <h6 class="mb-1"><i class="fas fa-microphone me-1 text-danger"></i><%= s.speaker_name %></h6>
+                            <% if (s.speaker_designation) { %><small class="text-muted d-block"><%= s.speaker_designation %></small><% } %>
+                            <% if (s.topic) { %><strong class="small">Topic:</strong> <small><%= s.topic %></small><br><% } %>
+                            <% if (s.summary) { %><small class="text-muted"><%= s.summary %></small><% } %>
+                          </div>
+                        </div>
+                      </div>
+                    <% }); %>
+                  </div>
+                </div>
+              <% } %>
+
+              <!-- Photos -->
+              <% if (m.photos && m.photos.length > 0) { %>
+                <div class="mt-2">
+                  <strong>Photos:</strong>
+                  <div class="row g-2 mt-1">
+                    <% m.photos.forEach(function(p) { %>
+                      <div class="col-4 col-md-2">
+                        <a href="<%= p.photo_path %>" target="_blank">
+                          <img src="<%= p.photo_path %>" class="img-thumbnail" style="height:80px;width:100%;object-fit:cover;">
+                        </a>
+                      </div>
+                    <% }); %>
+                  </div>
+                </div>
+              <% } else { %>
+                <small class="text-muted"><i class="fas fa-camera me-1"></i>No photos uploaded for this meeting</small>
+              <% } %>
+            </div>
+          <% }); %>
+        <% } else { %>
+          <div class="text-center py-3 text-muted">
+            <i class="fas fa-users fa-2x mb-2"></i>
+            <p class="mb-0">No meetings recorded for this month. <a href="/meetings/add">Add a meeting</a></p>
+          </div>
+        <% } %>
+      </div>
+    </div>
+
   <% } else { %>
 
     <!-- Empty State -->

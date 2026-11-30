@@ -1060,7 +1060,7 @@ router.get('/history', (req, res) => {
 });
 
 // -------------------------------------------------------
-// GET /taluk-wise - Taluk-wise expense report page
+// GET /taluk-wise - Comprehensive Monthly Report (Taluk-wise)
 // -------------------------------------------------------
 router.get('/taluk-wise', (req, res) => {
   try {
@@ -1068,7 +1068,13 @@ router.get('/taluk-wise', (req, res) => {
     const month = parseInt(req.query.month, 10) || (now.getMonth() + 1);
     const year = parseInt(req.query.year, 10) || now.getFullYear();
 
-    // Get all active kendras with salary and expense data for the month
+    const monthPadded = String(month).padStart(2, '0');
+    const monthStart = year + '-' + monthPadded + '-01';
+    const nextMonth = month === 12
+      ? (year + 1) + '-01-01'
+      : year + '-' + String(month + 1).padStart(2, '0') + '-01';
+
+    // 1. Active Kalika Kendras with salary data
     const kendras = db.prepare(`
       SELECT k.id, k.name, k.gram, k.taluka, k.jilla, k.teacher_name,
              COALESCE(sp.amount, 0) AS salary_amount,
@@ -1080,53 +1086,106 @@ router.get('/taluk-wise', (req, res) => {
       ORDER BY k.taluka, k.gram
     `).all(month, year);
 
-    // Get expenses per kendra for the month
-    const monthPadded = String(month).padStart(2, '0');
-    const monthStart = year + '-' + monthPadded + '-01';
-    const nextMonth = month === 12
-      ? (year + 1) + '-01-01'
-      : year + '-' + String(month + 1).padStart(2, '0') + '-01';
+    // 2. Student counts per kendra
+    const studentCounts = db.prepare(`
+      SELECT kendra_id, COUNT(*) AS count FROM students
+      WHERE is_active = 1 GROUP BY kendra_id
+    `).all();
+    const studentMap = {};
+    studentCounts.forEach(s => { studentMap[s.kendra_id] = s.count; });
+    const totalStudents = studentCounts.reduce((s, c) => s + c.count, 0);
 
+    // 3. Expenses per kendra
     const expensesByKendra = db.prepare(`
       SELECT kendra_id, COALESCE(SUM(amount), 0) AS total
-      FROM expenses
-      WHERE kendra_id IS NOT NULL AND date >= ? AND date < ?
+      FROM expenses WHERE kendra_id IS NOT NULL AND date >= ? AND date < ?
       GROUP BY kendra_id
     `).all(monthStart, nextMonth);
-
     const expenseMap = {};
     expensesByKendra.forEach(e => { expenseMap[e.kendra_id] = e.total; });
 
-    // Trust-level expenses for the month
+    // 4. Vouchers/receipts for the month
+    const vouchers = db.prepare(`
+      SELECT e.*, k.name AS kendra_name FROM expenses e
+      LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
+      WHERE e.date >= ? AND e.date < ?
+      ORDER BY e.date
+    `).all(monthStart, nextMonth);
+
+    // Trust-level expenses
     const trustExpenses = db.prepare(`
       SELECT description, amount FROM expenses
       WHERE kendra_id IS NULL AND date >= ? AND date < ?
     `).all(monthStart, nextMonth);
 
-    // Group by taluka
+    // 5. Student performance / test results for the month
+    const performance = db.prepare(`
+      SELECT sp.*, s.name AS student_name, s.class, k.name AS kendra_name, k.gram, k.taluka
+      FROM student_performance sp
+      JOIN students s ON sp.student_id = s.id
+      JOIN kalika_kendras k ON sp.kendra_id = k.id
+      WHERE sp.month = ? AND sp.year = ?
+      ORDER BY k.taluka, k.name, s.name
+    `).all(month, year);
+
+    // Grade summary
+    const gradeSummary = { A: 0, B: 0, C: 0, D: 0, F: 0 };
+    performance.forEach(p => { if (p.grade && gradeSummary[p.grade] !== undefined) gradeSummary[p.grade]++; });
+
+    // Topics covered (unique)
+    const topicsSet = new Set();
+    performance.forEach(p => { if (p.topics_covered) p.topics_covered.split(',').forEach(t => topicsSet.add(t.trim())); });
+
+    // 6. Resource papers from meetings
+    const resources = db.prepare(`
+      SELECT rp.*, m.title AS meeting_title, m.meeting_date
+      FROM resource_papers rp
+      LEFT JOIN meetings m ON rp.meeting_id = m.id
+      WHERE (rp.distributed_date >= ? AND rp.distributed_date < ?)
+         OR (m.meeting_date >= ? AND m.meeting_date < ?)
+      ORDER BY rp.created_at DESC
+    `).all(monthStart, nextMonth, monthStart, nextMonth);
+
+    // 7. Monthly meetings with guests and speeches
+    const meetings = db.prepare(`
+      SELECT * FROM meetings
+      WHERE meeting_date >= ? AND meeting_date < ?
+      ORDER BY meeting_date DESC
+    `).all(monthStart, nextMonth);
+
+    const meetingDetails = meetings.map(m => {
+      const speeches = db.prepare('SELECT * FROM meeting_speeches WHERE meeting_id = ?').all(m.id);
+      const photos = db.prepare('SELECT * FROM meeting_photos WHERE meeting_id = ?').all(m.id);
+      let guests = [];
+      try { guests = m.guests ? JSON.parse(m.guests) : []; } catch(e) { guests = m.guests ? [m.guests] : []; }
+      return { ...m, speeches, photos, guestList: guests };
+    });
+
+    // Group kendras by taluka
     const talukMap = {};
     let totalSalary = 0;
     let totalExpenses = 0;
 
     kendras.forEach(k => {
       if (!talukMap[k.taluka]) {
-        talukMap[k.taluka] = { taluka: k.taluka, kendras: [], totalSalary: 0, totalExpenses: 0, totalAmount: 0, kendraCount: 0 };
+        talukMap[k.taluka] = { taluka: k.taluka, kendras: [], totalSalary: 0, totalExpenses: 0, totalAmount: 0, kendraCount: 0, studentCount: 0 };
       }
       const expTotal = expenseMap[k.id] || 0;
-      const item = {
-        name: k.name,
-        gram: k.gram,
+      const stuCount = studentMap[k.id] || 0;
+      talukMap[k.taluka].kendras.push({
+        id: k.id, name: k.name, gram: k.gram,
         teacher_name: k.teacher_name,
         salary_amount: k.salary_amount,
         salary_status: k.salary_status,
         signature_received: k.signature_received,
-        expenses_total: expTotal
-      };
-      talukMap[k.taluka].kendras.push(item);
+        expenses_total: expTotal,
+        student_count: stuCount
+      });
       talukMap[k.taluka].totalSalary += k.salary_amount;
       talukMap[k.taluka].totalExpenses += expTotal;
       talukMap[k.taluka].totalAmount += k.salary_amount + expTotal;
       talukMap[k.taluka].kendraCount++;
+      talukMap[k.taluka].studentCount += stuCount;
       totalSalary += k.salary_amount;
       totalExpenses += expTotal;
     });
@@ -1143,11 +1202,19 @@ router.get('/taluk-wise', (req, res) => {
       totalSalary,
       totalExpenses,
       totalKendras: kendras.length,
-      monthName: MONTH_NAMES[month]
+      totalStudents,
+      monthName: MONTH_NAMES[month],
+      // Monthly report items
+      vouchers,
+      performance,
+      gradeSummary,
+      topicsCovered: Array.from(topicsSet),
+      resources,
+      meetingDetails
     });
   } catch (err) {
     console.error('Taluk-wise report error:', err.message);
-    req.flash('error', 'Could not load taluk-wise report');
+    req.flash('error', 'Could not load monthly report');
     res.redirect('/reports');
   }
 });
