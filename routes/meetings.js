@@ -108,36 +108,103 @@ router.get('/add', ensureAdmin, function (req, res) {
 });
 
 // ---------------------------------------------------------------------------
-// 3. POST /add – Create meeting
+// Combined multer for add meeting form (photos + resource file)
+var combinedUpload = multer({
+  storage: multer.diskStorage({
+    destination: function (req, file, cb) {
+      if (file.fieldname === 'photos') cb(null, meetingPhotosDir);
+      else if (file.fieldname === 'resource_file') cb(null, resourcesDir);
+      else cb(null, meetingPhotosDir);
+    },
+    filename: function (req, file, cb) {
+      var uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+      var prefix = file.fieldname === 'resource_file' ? 'resource-' : 'meeting-new-';
+      cb(null, prefix + uniqueSuffix + path.extname(file.originalname));
+    }
+  }),
+  limits: { fileSize: 10 * 1024 * 1024 }
+}).fields([
+  { name: 'photos', maxCount: 10 },
+  { name: 'resource_file', maxCount: 1 }
+]);
+
+// 3. POST /add – Create meeting with photos, speech, and resource
 // ---------------------------------------------------------------------------
 router.post('/add', ensureAdmin, function (req, res) {
-  var title        = req.body.title;
-  var meeting_date = req.body.meeting_date;
-  var venue        = req.body.venue;
-  var agenda       = req.body.agenda;
-  var summary      = req.body.summary;
-  var guests       = req.body.guests;
-
-  try {
-    // Parse comma-separated guests into a JSON array
-    var guestsJson = null;
-    if (guests && guests.trim()) {
-      var guestList = guests.split(',').map(function (g) { return g.trim(); }).filter(function (g) { return g; });
-      guestsJson = JSON.stringify(guestList);
+  combinedUpload(req, res, function (err) {
+    if (err) {
+      console.error('Upload error:', err.message);
+      req.flash('error', 'Upload error: ' + err.message);
+      return res.redirect('/meetings/add');
     }
 
-    var result = db.prepare(`
-      INSERT INTO meetings (title, meeting_date, venue, agenda, summary, guests)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(title, meeting_date, venue || null, agenda || null, summary || null, guestsJson);
+    var title        = req.body.title;
+    var meeting_date = req.body.meeting_date;
+    var venue        = req.body.venue;
+    var agenda       = req.body.agenda;
+    var summary      = req.body.summary;
+    var guests       = req.body.guests;
 
-    req.flash('success', 'Meeting created successfully');
-    res.redirect('/meetings/' + result.lastInsertRowid);
-  } catch (err) {
-    console.error('Create meeting error:', err.message);
-    req.flash('error', 'Could not create meeting');
-    res.redirect('/meetings/add');
-  }
+    try {
+      // Parse comma-separated guests into a JSON array
+      var guestsJson = null;
+      if (guests && guests.trim()) {
+        var guestList = guests.split(',').map(function (g) { return g.trim(); }).filter(function (g) { return g; });
+        guestsJson = JSON.stringify(guestList);
+      }
+
+      var result = db.prepare(
+        'INSERT INTO meetings (title, meeting_date, venue, agenda, summary, guests) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(title, meeting_date, venue || null, agenda || null, summary || null, guestsJson);
+
+      var meetingId = result.lastInsertRowid;
+
+      // Save uploaded photos
+      if (req.files && req.files.photos && req.files.photos.length > 0) {
+        var photoCaption = req.body.photo_caption || '';
+        var insertPhoto = db.prepare(
+          'INSERT INTO meeting_photos (meeting_id, photo_path, caption, uploaded_at) VALUES (?, ?, ?, datetime(\'now\'))'
+        );
+        req.files.photos.forEach(function (file) {
+          insertPhoto.run(meetingId, '/uploads/meeting-photos/' + file.filename, photoCaption);
+        });
+      }
+
+      // Save speech if provided
+      if (req.body.speaker_name && req.body.speaker_name.trim()) {
+        db.prepare(
+          'INSERT INTO meeting_speeches (meeting_id, speaker_name, speaker_designation, topic, summary) VALUES (?, ?, ?, ?, ?)'
+        ).run(
+          meetingId,
+          req.body.speaker_name.trim(),
+          req.body.speaker_designation || null,
+          req.body.speaker_topic || null,
+          req.body.speech_summary || null
+        );
+      }
+
+      // Save resource paper if uploaded
+      if (req.files && req.files.resource_file && req.files.resource_file.length > 0) {
+        var resFile = req.files.resource_file[0];
+        db.prepare(
+          'INSERT INTO resource_papers (meeting_id, title, description, file_path, distributed_date) VALUES (?, ?, ?, ?, ?)'
+        ).run(
+          meetingId,
+          req.body.resource_title || resFile.originalname,
+          req.body.resource_description || null,
+          '/uploads/resources/' + resFile.filename,
+          meeting_date
+        );
+      }
+
+      req.flash('success', 'Meeting created successfully with all attachments');
+      res.redirect('/meetings/' + meetingId);
+    } catch (err) {
+      console.error('Create meeting error:', err.message);
+      req.flash('error', 'Could not create meeting');
+      res.redirect('/meetings/add');
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------
