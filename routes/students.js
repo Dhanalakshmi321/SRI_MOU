@@ -338,7 +338,7 @@ router.get('/:id', (req, res) => {
     }
 
     if (totalPossibleDays > 0) {
-      avgAttendance = ((totalAttDays / totalPossibleDays) * 100).toFixed(1);
+      avgAttendance = (totalAttDays / totalPossibleDays) * 100;
     }
 
     // Determine most frequent grade as "average grade"
