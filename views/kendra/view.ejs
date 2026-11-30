@@ -1,0 +1,386 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <!-- Page Header -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <div class="d-flex align-items-center gap-2 mb-2 mb-md-0">
+      <a href="/kendra" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i>
+      </a>
+      <h2 class="mb-0"><%= kendra.name %></h2>
+      <% if (kendra.is_active) { %>
+        <span class="badge bg-success">Active</span>
+      <% } else { %>
+        <span class="badge bg-danger">Inactive</span>
+      <% } %>
+    </div>
+    <% if (user && user.role === 'admin') { %>
+      <div class="d-flex gap-2">
+        <form method="POST" action="/kendra/<%= kendra.id %>/toggle-status" class="d-inline">
+          <button type="submit" class="btn btn-sm <%= kendra.is_active ? 'btn-outline-warning' : 'btn-outline-success' %>">
+            <i class="bi bi-toggle-<%= kendra.is_active ? 'on' : 'off' %> me-1"></i>
+            <%= kendra.is_active ? 'Deactivate' : 'Activate' %>
+          </button>
+        </form>
+        <a href="/kendra/<%= kendra.id %>/edit" class="btn btn-sm btn-outline-primary">
+          <i class="bi bi-pencil me-1"></i> Edit
+        </a>
+      </div>
+    <% } %>
+  </div>
+
+  <!-- Info Cards -->
+  <div class="row g-4 mb-4">
+
+    <!-- Left Column -->
+    <div class="col-12 col-lg-6">
+
+      <!-- Location Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+          <h6 class="mb-0"><i class="bi bi-geo-alt me-2"></i>Location</h6>
+        </div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-6">
+              <small class="text-muted d-block">Gram (Village)</small>
+              <span><%= kendra.gram || '-' %></span>
+            </div>
+            <div class="col-6">
+              <small class="text-muted d-block">Taluka</small>
+              <span><%= kendra.taluka || '-' %></span>
+            </div>
+            <div class="col-6 mt-2">
+              <small class="text-muted d-block">Jilla (District)</small>
+              <span><%= kendra.jilla || '-' %></span>
+            </div>
+            <div class="col-6 mt-2">
+              <small class="text-muted d-block">State</small>
+              <span><%= kendra.state || 'Karnataka' %></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Teacher Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+          <h6 class="mb-0"><i class="bi bi-person-badge me-2"></i>Teacher Information</h6>
+        </div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-6">
+              <small class="text-muted d-block">Teacher Name</small>
+              <span><%= kendra.teacher_name || '-' %></span>
+            </div>
+            <div class="col-6">
+              <small class="text-muted d-block">Teacher Contact</small>
+              <% if (kendra.teacher_contact) { %>
+                <a href="tel:<%= kendra.teacher_contact %>"><%= kendra.teacher_contact %></a>
+              <% } else { %>
+                <span>-</span>
+              <% } %>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column -->
+    <div class="col-12 col-lg-6">
+
+      <!-- Contact Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+          <h6 class="mb-0"><i class="bi bi-telephone me-2"></i>Contact Information</h6>
+        </div>
+        <div class="card-body">
+          <small class="text-muted d-block">Contact Number</small>
+          <% if (kendra.contact_number) { %>
+            <a href="tel:<%= kendra.contact_number %>"><%= kendra.contact_number %></a>
+          <% } else { %>
+            <span>-</span>
+          <% } %>
+        </div>
+      </div>
+
+      <!-- Bank Details Card -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-white">
+          <h6 class="mb-0"><i class="bi bi-bank me-2"></i>Bank Details</h6>
+        </div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-12 col-sm-6">
+              <small class="text-muted d-block">UPI Number</small>
+              <span><%= kendra.upi_number || '-' %></span>
+            </div>
+            <div class="col-12 col-sm-6 mt-2 mt-sm-0">
+              <small class="text-muted d-block">Bank Name</small>
+              <span><%= kendra.bank_name || '-' %></span>
+            </div>
+            <div class="col-12 mt-2">
+              <small class="text-muted d-block">Account Holder Name</small>
+              <span><%= kendra.account_holder_name || '-' %></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- Students Section -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
+      <div class="d-flex align-items-center gap-2 mb-2 mb-sm-0">
+        <h5 class="mb-0">Students</h5>
+        <span class="badge bg-info rounded-pill"><%= students ? students.length : 0 %></span>
+      </div>
+      <div class="d-flex gap-2">
+        <% if (user && user.role === 'admin') { %>
+          <a href="/students/add?kendra_id=<%= kendra.id %>" class="btn btn-sm btn-primary">
+            <i class="bi bi-plus-circle me-1"></i> Add Student
+          </a>
+        <% } %>
+        <a href="/performance/bulk?kendra_id=<%= kendra.id %>" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-clipboard-data me-1"></i> Bulk Performance Entry
+        </a>
+      </div>
+    </div>
+    <div class="card-body p-0">
+      <% if (students && students.length > 0) { %>
+
+        <!-- Desktop Table -->
+        <div class="table-responsive d-none d-md-block">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Name</th>
+                <th>Class</th>
+                <th>Age</th>
+                <th>Latest Grade</th>
+                <th class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% students.forEach(function(s) { %>
+                <tr>
+                  <td class="fw-semibold"><%= s.name %></td>
+                  <td><%= s.class || '-' %></td>
+                  <td><%= s.age || '-' %></td>
+                  <td>
+                    <% if (s.latest_grade) { %>
+                      <span class="badge bg-secondary"><%= s.latest_grade %></span>
+                    <% } else { %>
+                      -
+                    <% } %>
+                  </td>
+                  <td class="text-end">
+                    <a href="/students/<%= s.id %>" class="btn btn-sm btn-outline-primary" title="View">
+                      <i class="bi bi-eye"></i> View
+                    </a>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Mobile Cards -->
+        <div class="d-md-none p-3">
+          <% students.forEach(function(s) { %>
+            <div class="d-flex justify-content-between align-items-center border-bottom py-2">
+              <div>
+                <span class="fw-semibold"><%= s.name %></span>
+                <small class="text-muted d-block">
+                  Class: <%= s.class || '-' %> | Age: <%= s.age || '-' %>
+                  <% if (s.latest_grade) { %>
+                    | Grade: <span class="badge bg-secondary"><%= s.latest_grade %></span>
+                  <% } %>
+                </small>
+              </div>
+              <a href="/students/<%= s.id %>" class="btn btn-sm btn-outline-primary">View</a>
+            </div>
+          <% }); %>
+        </div>
+
+      <% } else { %>
+        <div class="text-center py-4">
+          <p class="text-muted mb-2">No students enrolled in this kendra yet.</p>
+          <% if (user && user.role === 'admin') { %>
+            <a href="/students/add?kendra_id=<%= kendra.id %>" class="btn btn-sm btn-primary">
+              <i class="bi bi-plus-circle me-1"></i> Add Student
+            </a>
+          <% } %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- Recent Photos Section -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
+      <h5 class="mb-2 mb-sm-0">Recent Photos</h5>
+      <div class="d-flex gap-2">
+        <a href="/photos/upload?kendra_id=<%= kendra.id %>" class="btn btn-sm btn-primary">
+          <i class="bi bi-camera me-1"></i> Upload Photos
+        </a>
+        <a href="/photos/kendra/<%= kendra.id %>" class="btn btn-sm btn-outline-secondary">
+          View All Photos
+        </a>
+      </div>
+    </div>
+    <div class="card-body">
+      <% if (photos && photos.length > 0) { %>
+        <div class="row g-3">
+          <% photos.forEach(function(photo) { %>
+            <div class="col-6 col-sm-4 col-md-3 col-lg-2">
+              <div class="card border-0">
+                <img src="<%= photo.url || photo.path %>" class="card-img-top rounded"
+                     alt="<%= photo.caption || 'Kendra photo' %>"
+                     style="height: 150px; object-fit: cover; cursor: pointer;"
+                     data-bs-toggle="modal" data-bs-target="#photoModal"
+                     onclick="document.getElementById('modalImage').src=this.src; document.getElementById('modalCaption').textContent='<%= photo.caption || '' %>';">
+                <% if (photo.caption) { %>
+                  <small class="text-muted mt-1 d-block text-truncate"><%= photo.caption %></small>
+                <% } %>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      <% } else { %>
+        <div class="text-center py-3">
+          <i class="bi bi-image display-6 text-muted"></i>
+          <p class="text-muted mt-2 mb-0">No photos uploaded in the last 30 days.</p>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- Photo Modal -->
+  <div class="modal fade" id="photoModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header border-0">
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center p-0">
+          <img id="modalImage" src="" class="img-fluid rounded" alt="Photo">
+        </div>
+        <div class="modal-footer border-0 justify-content-center">
+          <small id="modalCaption" class="text-muted"></small>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Salary History Section -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
+      <h5 class="mb-2 mb-sm-0">Salary History</h5>
+      <% if (user && user.role === 'admin') { %>
+        <a href="/salary/add?kendra_id=<%= kendra.id %>" class="btn btn-sm btn-primary">
+          <i class="bi bi-plus-circle me-1"></i> Add Salary Payment
+        </a>
+      <% } %>
+    </div>
+    <div class="card-body p-0">
+      <% if (salaries && salaries.length > 0) { %>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Month / Year</th>
+                <th>Amount</th>
+                <th class="text-center">Status</th>
+                <th>Payment Date</th>
+                <th>Signature</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% salaries.forEach(function(sal) { %>
+                <tr>
+                  <td><%= sal.month %> / <%= sal.year %></td>
+                  <td class="fw-semibold">&#8377; <%= sal.amount ? sal.amount.toLocaleString('en-IN') : '0' %></td>
+                  <td class="text-center">
+                    <% if (sal.status === 'paid') { %>
+                      <span class="badge bg-success">Paid</span>
+                    <% } else if (sal.status === 'pending') { %>
+                      <span class="badge bg-warning text-dark">Pending</span>
+                    <% } else if (sal.status === 'partial') { %>
+                      <span class="badge bg-orange" style="background-color: #fd7e14;">Partial</span>
+                    <% } else { %>
+                      <span class="badge bg-secondary"><%= sal.status %></span>
+                    <% } %>
+                  </td>
+                  <td><%= sal.payment_date || '-' %></td>
+                  <td>
+                    <% if (sal.signature) { %>
+                      <img src="<%= sal.signature %>" alt="Signature" style="max-height: 30px;">
+                    <% } else { %>
+                      -
+                    <% } %>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <div class="text-center py-4">
+          <p class="text-muted mb-0">No salary records found.</p>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- Monthly Expense Summary -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-white">
+      <h5 class="mb-0">Monthly Expense Summary</h5>
+    </div>
+    <div class="card-body p-0">
+      <% if (expenses && expenses.length > 0) { %>
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Description</th>
+                <th>Category</th>
+                <th class="text-end">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% var totalExpense = 0; %>
+              <% expenses.forEach(function(exp) { %>
+                <% totalExpense += (exp.amount || 0); %>
+                <tr>
+                  <td><%= exp.description || '-' %></td>
+                  <td><%= exp.category || '-' %></td>
+                  <td class="text-end">&#8377; <%= exp.amount ? exp.amount.toLocaleString('en-IN') : '0' %></td>
+                </tr>
+              <% }); %>
+            </tbody>
+            <tfoot class="table-light">
+              <tr>
+                <td colspan="2" class="fw-bold">Total</td>
+                <td class="text-end fw-bold">&#8377; <%= totalExpense.toLocaleString('en-IN') %></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      <% } else { %>
+        <div class="text-center py-4">
+          <p class="text-muted mb-0">No expenses recorded for this month.</p>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+</div>
+
+<%- include('../partials/footer') %>

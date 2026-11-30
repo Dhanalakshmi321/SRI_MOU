@@ -1,0 +1,368 @@
+/* ============================================
+   SRI MOURYA RURAL EDUCATION TRUST
+   Application Stylesheet
+   ============================================ */
+
+/* Root variables */
+:root {
+  --primary: #2e7d32;        /* Green - main brand */
+  --primary-light: #4caf50;
+  --primary-dark: #1b5e20;
+  --accent: #ff9800;          /* Saffron accent */
+  --accent-light: #ffb74d;
+  --danger: #e53935;
+  --info: #1976d2;
+  --bg-light: #f5f7fa;
+  --text-dark: #263238;
+  --text-muted: #78909c;
+  --shadow: 0 2px 10px rgba(0,0,0,0.08);
+  --shadow-hover: 0 4px 20px rgba(0,0,0,0.12);
+  --radius: 12px;
+}
+
+/* Global styles */
+body {
+  background: var(--bg-light);
+  color: var(--text-dark);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+/* Navbar - green gradient */
+.navbar {
+  background: linear-gradient(135deg, var(--primary-dark), var(--primary)) !important;
+  box-shadow: var(--shadow);
+}
+.navbar-brand {
+  font-weight: 700;
+  font-size: 1.3rem;
+}
+.navbar .nav-link {
+  color: rgba(255,255,255,0.85) !important;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+.navbar .nav-link:hover,
+.navbar .nav-link.active {
+  color: #ffffff !important;
+}
+
+/* Cards */
+.card {
+  border: none;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+.card:hover {
+  box-shadow: var(--shadow-hover);
+}
+.card-header {
+  border-bottom: 1px solid rgba(0,0,0,0.06);
+}
+
+/* Stat cards on dashboard */
+.stat-card {
+  border-left: 4px solid;
+  border-radius: var(--radius);
+}
+.stat-card .stat-value {
+  font-size: 2rem;
+  font-weight: 700;
+}
+.stat-card .stat-label {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+.stat-card.green {
+  border-left-color: var(--primary);
+}
+.stat-card.green .stat-value {
+  color: var(--primary);
+}
+.stat-card.blue {
+  border-left-color: var(--info);
+}
+.stat-card.blue .stat-value {
+  color: var(--info);
+}
+.stat-card.orange {
+  border-left-color: var(--accent);
+}
+.stat-card.orange .stat-value {
+  color: var(--accent);
+}
+.stat-card.red {
+  border-left-color: var(--danger);
+}
+.stat-card.red .stat-value {
+  color: var(--danger);
+}
+
+/* Buttons */
+.btn-primary {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.btn-primary:hover {
+  background: var(--primary-dark);
+  border-color: var(--primary-dark);
+}
+.btn-primary:focus {
+  box-shadow: 0 0 0 0.2rem rgba(46,125,50,0.5);
+}
+.btn-accent {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+.btn-accent:hover {
+  background: #f57c00;
+  color: white;
+}
+.btn-outline-success {
+  color: var(--primary);
+  border-color: var(--primary);
+}
+.btn-outline-success:hover {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+/* Tables */
+.table {
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.table thead {
+  background: var(--primary);
+  color: white;
+}
+.table thead th {
+  font-weight: 600;
+  border: none;
+  padding: 12px 15px;
+}
+.table tbody td {
+  padding: 10px 15px;
+  vertical-align: middle;
+}
+.table-hover tbody tr:hover {
+  background-color: rgba(46,125,50,0.05);
+}
+
+/* Badges */
+.badge-active {
+  background: var(--primary);
+}
+.badge-inactive {
+  background: var(--danger);
+}
+.badge-pending {
+  background: var(--accent);
+}
+.badge-paid {
+  background: var(--primary);
+}
+
+/* Grade badges */
+.grade-A {
+  background: #2e7d32;
+  color: white;
+}
+.grade-B {
+  background: #1976d2;
+  color: white;
+}
+.grade-C {
+  background: #f9a825;
+  color: #333;
+}
+.grade-D {
+  background: #ff9800;
+  color: white;
+}
+.grade-F {
+  background: #e53935;
+  color: white;
+}
+
+/* Photo gallery */
+.photo-card {
+  border-radius: var(--radius);
+  overflow: hidden;
+  cursor: pointer;
+}
+.photo-card img {
+  width: 100%;
+  height: 200px;
+  object-fit: cover;
+  transition: transform 0.3s;
+}
+.photo-card:hover img {
+  transform: scale(1.05);
+}
+.photo-card .photo-info {
+  padding: 10px;
+  background: white;
+}
+
+/* Login page */
+.login-page {
+  min-height: 100vh;
+  background: linear-gradient(135deg, #1b5e20, #4caf50, #81c784);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.login-card {
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+  padding: 40px;
+  max-width: 420px;
+  width: 100%;
+}
+.login-card .trust-icon {
+  font-size: 4rem;
+}
+.login-card h2 {
+  color: var(--primary-dark);
+  font-weight: 700;
+}
+
+/* Forms */
+.form-control:focus,
+.form-select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 0.2rem rgba(46,125,50,0.25);
+}
+.form-label {
+  font-weight: 600;
+  color: var(--text-dark);
+}
+
+/* Quick action buttons */
+.quick-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 15px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--text-dark);
+  transition: background 0.2s;
+}
+.quick-action:hover {
+  background: rgba(46,125,50,0.1);
+  color: var(--primary);
+}
+
+/* Filter bar */
+.filter-bar {
+  background: white;
+  border-radius: var(--radius);
+  padding: 15px 20px;
+  box-shadow: var(--shadow);
+  margin-bottom: 20px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .stat-card .stat-value {
+    font-size: 1.5rem;
+  }
+  .table-responsive {
+    font-size: 0.85rem;
+  }
+  .photo-card img {
+    height: 150px;
+  }
+  .page-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Page headers */
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.page-header h2 {
+  margin: 0;
+  color: var(--primary-dark);
+  font-weight: 700;
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-in {
+  animation: fadeIn 0.3s ease-out;
+}
+
+/* Alert flash messages */
+.alert {
+  border-radius: 8px;
+  border: none;
+}
+
+/* Sidebar navigation (if used) */
+.sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 15px;
+  border-radius: 8px;
+  color: var(--text-dark);
+  text-decoration: none;
+  transition: background 0.2s, color 0.2s;
+}
+.sidebar-link:hover,
+.sidebar-link.active {
+  background: rgba(46,125,50,0.1);
+  color: var(--primary);
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-light);
+}
+::-webkit-scrollbar-thumb {
+  background: #bdbdbd;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9e9e9e;
+}
+
+/* Print styles */
+@media print {
+  .navbar, .btn, .filter-bar, .quick-action {
+    display: none !important;
+  }
+  .card {
+    box-shadow: none;
+    border: 1px solid #ddd;
+  }
+  body {
+    background: white;
+  }
+}

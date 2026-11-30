@@ -1,0 +1,129 @@
+<%- include('partials/header') %>
+
+<div class="row justify-content-center">
+    <div class="col-lg-7 col-md-9">
+        <!-- Page Title -->
+        <div class="d-flex align-items-center justify-content-between mb-4">
+            <h2 class="fw-bold text-success mb-0">
+                <i class="fas fa-user-plus me-2"></i> Register New User
+            </h2>
+            <a href="/dashboard" class="btn btn-outline-secondary btn-sm">
+                <i class="fas fa-arrow-left me-1"></i> Back to Dashboard
+            </a>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-success bg-gradient text-white py-3">
+                <h5 class="mb-0"><i class="fas fa-user-shield me-2"></i> New User Registration</h5>
+            </div>
+            <div class="card-body p-4">
+                <form action="/register" method="POST" id="registerForm">
+                    <!-- Full Name -->
+                    <div class="mb-3">
+                        <label for="full_name" class="form-label fw-semibold">
+                            <i class="fas fa-id-card me-1 text-muted"></i> Full Name
+                        </label>
+                        <input type="text" class="form-control form-control-lg" id="full_name" name="full_name"
+                               placeholder="Enter full name" required>
+                    </div>
+
+                    <!-- Username -->
+                    <div class="mb-3">
+                        <label for="username" class="form-label fw-semibold">
+                            <i class="fas fa-user me-1 text-muted"></i> Username
+                        </label>
+                        <input type="text" class="form-control form-control-lg" id="username" name="username"
+                               placeholder="Choose a username" required
+                               pattern="[a-zA-Z0-9_]{3,30}" title="3-30 characters, letters, numbers, underscores only">
+                        <div class="form-text">3-30 characters. Letters, numbers, and underscores only.</div>
+                    </div>
+
+                    <!-- Password -->
+                    <div class="row mb-3">
+                        <div class="col-md-6 mb-3 mb-md-0">
+                            <label for="password" class="form-label fw-semibold">
+                                <i class="fas fa-lock me-1 text-muted"></i> Password
+                            </label>
+                            <input type="password" class="form-control form-control-lg" id="password" name="password"
+                                   placeholder="Enter password" required minlength="6">
+                            <div class="form-text">Minimum 6 characters.</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label for="confirm_password" class="form-label fw-semibold">
+                                <i class="fas fa-lock me-1 text-muted"></i> Confirm Password
+                            </label>
+                            <input type="password" class="form-control form-control-lg" id="confirm_password" name="confirm_password"
+                                   placeholder="Confirm password" required minlength="6">
+                        </div>
+                    </div>
+
+                    <!-- Role -->
+                    <div class="mb-3">
+                        <label for="role" class="form-label fw-semibold">
+                            <i class="fas fa-user-tag me-1 text-muted"></i> Role
+                        </label>
+                        <select class="form-select form-select-lg" id="role" name="role" required>
+                            <option value="" disabled selected>Select a role</option>
+                            <option value="admin">Admin</option>
+                            <option value="teacher">Teacher</option>
+                            <option value="viewer">Viewer</option>
+                        </select>
+                    </div>
+
+                    <!-- Kendra Assignment (shown only for teacher role) -->
+                    <div class="mb-4" id="kendraAssignmentGroup" style="display: none;">
+                        <label for="kendra_id" class="form-label fw-semibold">
+                            <i class="fas fa-school me-1 text-muted"></i> Assign to Kendra
+                        </label>
+                        <select class="form-select form-select-lg" id="kendra_id" name="kendra_id">
+                            <option value="" selected>Select a Kendra (optional)</option>
+                            <% if (typeof kendras !== 'undefined' && kendras && kendras.length > 0) { %>
+                                <% kendras.forEach(function(kendra) { %>
+                                    <option value="<%= kendra.id %>"><%= kendra.name %> - <%= kendra.location %></option>
+                                <% }); %>
+                            <% } %>
+                        </select>
+                        <div class="form-text">Assign this teacher to a specific Kalika Kendra.</div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+                        <a href="/dashboard" class="btn btn-light btn-lg me-md-2">
+                            <i class="fas fa-times me-1"></i> Cancel
+                        </a>
+                        <button type="submit" class="btn btn-success btn-lg px-4">
+                            <i class="fas fa-user-plus me-2"></i> Register User
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Toggle Kendra assignment dropdown based on role selection
+    document.getElementById('role').addEventListener('change', function() {
+        var kendraGroup = document.getElementById('kendraAssignmentGroup');
+        if (this.value === 'teacher') {
+            kendraGroup.style.display = 'block';
+        } else {
+            kendraGroup.style.display = 'none';
+            document.getElementById('kendra_id').value = '';
+        }
+    });
+
+    // Password confirmation validation
+    document.getElementById('registerForm').addEventListener('submit', function(e) {
+        var password = document.getElementById('password').value;
+        var confirmPassword = document.getElementById('confirm_password').value;
+
+        if (password !== confirmPassword) {
+            e.preventDefault();
+            alert('Passwords do not match. Please try again.');
+            document.getElementById('confirm_password').focus();
+        }
+    });
+</script>
+
+<%- include('partials/footer') %>

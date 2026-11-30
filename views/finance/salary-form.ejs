@@ -1,0 +1,178 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <!-- Page Header -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h2 class="mb-2 mb-md-0">
+      <%= mode === 'edit' ? 'Edit Salary Payment' : 'Add Salary Payment' %>
+    </h2>
+    <a href="/finance/salary" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i> Back to Salary Payments
+    </a>
+  </div>
+
+  <form method="POST"
+        action="<%= mode === 'edit' ? '/finance/salary/' + salary.id + '/edit' : '/finance/salary/add' %>">
+
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-wallet2 me-2"></i>Payment Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+
+          <!-- Kendra -->
+          <div class="col-12 col-md-6">
+            <label for="kendra_id" class="form-label">Kendra <span class="text-danger">*</span></label>
+            <select class="form-select" id="kendra_id" name="kendra_id" required>
+              <option value="">Select Kendra</option>
+              <% if (kendras && kendras.length) { %>
+                <% kendras.forEach(function(k) { %>
+                  <option value="<%= k.id %>"
+                    data-teacher="<%= k.teacher_name || '' %>"
+                    <%= (mode === 'edit' && salary && salary.kendra_id == k.id) ? 'selected' : '' %>>
+                    <%= k.name %>
+                  </option>
+                <% }); %>
+              <% } %>
+            </select>
+          </div>
+
+          <!-- Teacher Name -->
+          <div class="col-12 col-md-6">
+            <label for="teacher_name" class="form-label">Teacher Name <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="teacher_name" name="teacher_name"
+                   value="<%= (mode === 'edit' && salary) ? (salary.teacher_name || '') : '' %>"
+                   placeholder="Enter teacher name" required>
+          </div>
+
+          <!-- Month -->
+          <div class="col-12 col-md-6 col-lg-3">
+            <label for="month" class="form-label">Month <span class="text-danger">*</span></label>
+            <select class="form-select" id="month" name="month" required>
+              <option value="">Select Month</option>
+              <%
+                const monthNames = ['January','February','March','April','May','June',
+                  'July','August','September','October','November','December'];
+              %>
+              <% for (let i = 1; i <= 12; i++) { %>
+                <option value="<%= i %>"
+                  <%= (mode === 'edit' && salary && salary.month == i) ? 'selected' : '' %>>
+                  <%= monthNames[i - 1] %>
+                </option>
+              <% } %>
+            </select>
+          </div>
+
+          <!-- Year -->
+          <div class="col-12 col-md-6 col-lg-3">
+            <label for="year" class="form-label">Year <span class="text-danger">*</span></label>
+            <select class="form-select" id="year" name="year" required>
+              <option value="">Select Year</option>
+              <% const currentYear = new Date().getFullYear(); %>
+              <% for (let y = currentYear + 1; y >= currentYear - 5; y--) { %>
+                <option value="<%= y %>"
+                  <%= (mode === 'edit' && salary && salary.year == y) ? 'selected' : '' %>>
+                  <%= y %>
+                </option>
+              <% } %>
+            </select>
+          </div>
+
+          <!-- Amount -->
+          <div class="col-12 col-md-6">
+            <label for="amount" class="form-label">Amount <span class="text-danger">*</span></label>
+            <div class="input-group">
+              <span class="input-group-text">₹</span>
+              <input type="number" class="form-control" id="amount" name="amount"
+                     step="0.01" min="0"
+                     value="<%= (mode === 'edit' && salary) ? salary.amount : '' %>"
+                     placeholder="0.00" required>
+            </div>
+          </div>
+
+          <!-- Payment Date -->
+          <div class="col-12 col-md-6">
+            <label for="payment_date" class="form-label">Payment Date</label>
+            <input type="date" class="form-control" id="payment_date" name="payment_date"
+                   value="<%= (mode === 'edit' && salary && salary.payment_date) ? new Date(salary.payment_date).toISOString().split('T')[0] : '' %>">
+          </div>
+
+          <!-- Payment Mode -->
+          <div class="col-12 col-md-6 col-lg-4">
+            <label for="payment_mode" class="form-label">Payment Mode</label>
+            <select class="form-select" id="payment_mode" name="payment_mode">
+              <option value="">Select Mode</option>
+              <%
+                const paymentModes = ['Cash', 'UPI', 'Bank Transfer'];
+              %>
+              <% paymentModes.forEach(function(pm) { %>
+                <option value="<%= pm %>"
+                  <%= (mode === 'edit' && salary && salary.payment_mode === pm) ? 'selected' : '' %>>
+                  <%= pm %>
+                </option>
+              <% }); %>
+            </select>
+          </div>
+
+          <!-- Transaction Reference -->
+          <div class="col-12 col-md-6 col-lg-4">
+            <label for="transaction_ref" class="form-label">Transaction Reference</label>
+            <input type="text" class="form-control" id="transaction_ref" name="transaction_ref"
+                   value="<%= (mode === 'edit' && salary) ? (salary.transaction_ref || '') : '' %>"
+                   placeholder="UPI Ref / Cheque No.">
+          </div>
+
+          <!-- Status -->
+          <div class="col-12 col-md-6 col-lg-4">
+            <label for="status" class="form-label">Status</label>
+            <select class="form-select" id="status" name="status">
+              <option value="pending" <%= (mode === 'edit' && salary && salary.status === 'pending') ? 'selected' : '' %>>Pending</option>
+              <option value="paid" <%= (mode === 'edit' && salary && salary.status === 'paid') ? 'selected' : '' %>>Paid</option>
+              <option value="partial" <%= (mode === 'edit' && salary && salary.status === 'partial') ? 'selected' : '' %>>Partial</option>
+            </select>
+          </div>
+
+          <!-- Signature Received -->
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="signature_received" name="signature_received"
+                     value="1"
+                     <%= (mode === 'edit' && salary && salary.signature_received) ? 'checked' : '' %>>
+              <label class="form-check-label" for="signature_received">
+                Signature Received
+              </label>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Form Actions -->
+    <div class="d-flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-check-lg me-1"></i>
+        <%= mode === 'edit' ? 'Update Payment' : 'Add Payment' %>
+      </button>
+      <a href="/finance/salary" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+
+  </form>
+
+</div>
+
+<!-- Auto-fill teacher name when kendra is selected -->
+<script>
+  document.getElementById('kendra_id').addEventListener('change', function() {
+    const selected = this.options[this.selectedIndex];
+    const teacherName = selected.getAttribute('data-teacher');
+    const teacherInput = document.getElementById('teacher_name');
+    if (teacherName && !teacherInput.value) {
+      teacherInput.value = teacherName;
+    }
+  });
+</script>
+
+<%- include('../partials/footer') %>

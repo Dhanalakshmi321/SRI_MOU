@@ -1,0 +1,155 @@
+<%- include('../partials/header') %>
+
+<div class="container py-4 fade-in">
+  <!-- Page Header -->
+  <div class="page-header">
+    <h2><i class="bi bi-file-earmark-bar-graph me-2"></i>Report Generator</h2>
+    <a href="/reports/history" class="btn btn-outline-secondary">
+      <i class="bi bi-clock-history me-1"></i>Report History
+    </a>
+  </div>
+
+  <div class="row g-4">
+    <!-- Report Generator Form -->
+    <div class="col-lg-8">
+      <div class="card">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0"><i class="bi bi-gear me-2 text-success"></i>Configure Report</h5>
+        </div>
+        <div class="card-body p-4">
+          <form id="reportForm">
+            <div class="row g-3">
+              <!-- Report Type -->
+              <div class="col-md-6">
+                <label for="reportType" class="form-label">Report Type</label>
+                <select class="form-select" id="reportType" name="type" required>
+                  <option value="" disabled selected>Select report type...</option>
+                  <option value="kendra">Kendra Monthly Report</option>
+                  <option value="trust_overview">Trust Overview Report</option>
+                  <option value="expense">Expense Report</option>
+                </select>
+              </div>
+
+              <!-- Month -->
+              <div class="col-md-3">
+                <label for="reportMonth" class="form-label">Month</label>
+                <select class="form-select" id="reportMonth" name="month" required>
+                  <option value="1">January</option>
+                  <option value="2">February</option>
+                  <option value="3">March</option>
+                  <option value="4">April</option>
+                  <option value="5">May</option>
+                  <option value="6">June</option>
+                  <option value="7">July</option>
+                  <option value="8">August</option>
+                  <option value="9">September</option>
+                  <option value="10">October</option>
+                  <option value="11">November</option>
+                  <option value="12">December</option>
+                </select>
+              </div>
+
+              <!-- Year -->
+              <div class="col-md-3">
+                <label for="reportYear" class="form-label">Year</label>
+                <select class="form-select" id="reportYear" name="year" required>
+                  <% const currentYear = new Date().getFullYear(); %>
+                  <option value="<%= currentYear %>" selected><%= currentYear %></option>
+                  <option value="<%= currentYear - 1 %>"><%= currentYear - 1 %></option>
+                  <option value="<%= currentYear - 2 %>"><%= currentYear - 2 %></option>
+                </select>
+              </div>
+
+              <!-- Kendra (shown/hidden based on report type) -->
+              <div class="col-md-6" id="kendraGroup">
+                <label for="reportKendra" class="form-label">Kendra</label>
+                <select class="form-select" id="reportKendra" name="kendra_id">
+                  <option value="" disabled selected>Select a kendra...</option>
+                  <% if (kendras && kendras.length) { %>
+                    <% kendras.forEach(function(k) { %>
+                      <option value="<%= k.id || k._id %>"><%= k.name %></option>
+                    <% }); %>
+                  <% } %>
+                </select>
+              </div>
+
+              <!-- Submit Button -->
+              <div class="col-12 mt-4">
+                <button type="submit" class="btn btn-primary btn-lg">
+                  <i class="bi bi-file-earmark-pdf me-2"></i>Generate &amp; Download PDF
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Links -->
+    <div class="col-lg-4">
+      <div class="card">
+        <div class="card-header bg-white py-3">
+          <h5 class="mb-0"><i class="bi bi-lightning me-2 text-warning"></i>Quick Reports</h5>
+        </div>
+        <div class="card-body p-3">
+          <% const thisMonth = new Date().getMonth() + 1; %>
+          <% const thisYear = new Date().getFullYear(); %>
+
+          <a href="/reports/generate?type=trust_overview&month=<%= thisMonth %>&year=<%= thisYear %>"
+             class="quick-action" target="_blank">
+            <i class="bi bi-building fs-5 text-success"></i>
+            <div>
+              <strong>This Month Trust Overview</strong>
+              <small class="d-block text-muted">Complete trust summary</small>
+            </div>
+          </a>
+
+          <a href="/reports/generate?type=expense&month=<%= thisMonth %>&year=<%= thisYear %>"
+             class="quick-action" target="_blank">
+            <i class="bi bi-cash-stack fs-5 text-danger"></i>
+            <div>
+              <strong>This Month Expenses</strong>
+              <small class="d-block text-muted">Financial summary</small>
+            </div>
+          </a>
+
+          <% if (kendras && kendras.length) { %>
+            <hr class="my-2">
+            <p class="text-muted small mb-2 px-3">Kendra Reports - This Month</p>
+            <% kendras.forEach(function(k) { %>
+              <a href="/reports/generate?type=kendra&month=<%= thisMonth %>&year=<%= thisYear %>&kendra_id=<%= k.id || k._id %>"
+                 class="quick-action" target="_blank">
+                <i class="bi bi-house-door fs-5 text-primary"></i>
+                <div>
+                  <strong><%= k.name %></strong>
+                  <small class="d-block text-muted">Monthly kendra report</small>
+                </div>
+              </a>
+            <% }); %>
+          <% } %>
+        </div>
+      </div>
+
+      <!-- Report Info Card -->
+      <div class="card mt-3">
+        <div class="card-body">
+          <h6 class="text-muted mb-3"><i class="bi bi-info-circle me-1"></i>Report Types</h6>
+          <div class="mb-2">
+            <span class="badge bg-success me-1">Kendra</span>
+            <small class="text-muted">Detailed report for a specific kendra including students, performance, and activities.</small>
+          </div>
+          <div class="mb-2">
+            <span class="badge bg-primary me-1">Trust Overview</span>
+            <small class="text-muted">Summary across all kendras with consolidated metrics.</small>
+          </div>
+          <div>
+            <span class="badge bg-danger me-1">Expense</span>
+            <small class="text-muted">Financial report with income, expenses, and category breakdowns.</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

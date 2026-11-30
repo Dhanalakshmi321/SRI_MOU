@@ -1,0 +1,132 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8 col-xl-6">
+      <h2 class="mb-4"><%= mode === 'edit' ? 'Edit Student' : 'Add Student' %></h2>
+
+      <div class="card">
+        <div class="card-body">
+          <form method="POST"
+            action="<%= mode === 'edit' ? '/students/' + student.id + '/edit' : '/students/add' %>">
+
+            <!-- Kendra -->
+            <div class="mb-3">
+              <label for="kendra_id" class="form-label">Kendra <span class="text-danger">*</span></label>
+              <select class="form-select" id="kendra_id" name="kendra_id" required
+                <%= (user && user.role === 'teacher' && user.kendra_id) ? 'disabled' : '' %>>
+                <option value="">Select Kendra</option>
+                <% if (kendras && kendras.length) { %>
+                  <% kendras.forEach(function(k) { %>
+                    <option value="<%= k.id %>"
+                      <%= (mode === 'edit' && student && student.kendra_id == k.id) ? 'selected' :
+                         (user && user.role === 'teacher' && user.kendra_id == k.id) ? 'selected' : '' %>>
+                      <%= k.name %>
+                    </option>
+                  <% }) %>
+                <% } %>
+              </select>
+              <% if (user && user.role === 'teacher' && user.kendra_id) { %>
+                <input type="hidden" name="kendra_id" value="<%= user.kendra_id %>">
+              <% } %>
+            </div>
+
+            <!-- Student Name -->
+            <div class="mb-3">
+              <label for="name" class="form-label">Student Name <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" id="name" name="name"
+                value="<%= (mode === 'edit' && student) ? student.name : '' %>" required>
+            </div>
+
+            <!-- Father's Name -->
+            <div class="mb-3">
+              <label for="father_name" class="form-label">Father's Name</label>
+              <input type="text" class="form-control" id="father_name" name="father_name"
+                value="<%= (mode === 'edit' && student) ? (student.father_name || '') : '' %>">
+            </div>
+
+            <!-- Mother's Name -->
+            <div class="mb-3">
+              <label for="mother_name" class="form-label">Mother's Name</label>
+              <input type="text" class="form-control" id="mother_name" name="mother_name"
+                value="<%= (mode === 'edit' && student) ? (student.mother_name || '') : '' %>">
+            </div>
+
+            <!-- Class -->
+            <div class="mb-3">
+              <label for="class" class="form-label">Class <span class="text-danger">*</span></label>
+              <select class="form-select" id="class" name="class" required>
+                <option value="">Select Class</option>
+                <% for (let i = 1; i <= 10; i++) { %>
+                  <option value="<%= i %>"
+                    <%= (mode === 'edit' && student && student.class == i) ? 'selected' : '' %>>
+                    Class <%= i %>
+                  </option>
+                <% } %>
+              </select>
+            </div>
+
+            <!-- Age -->
+            <div class="mb-3">
+              <label for="age" class="form-label">Age</label>
+              <input type="number" class="form-control" id="age" name="age" min="3" max="25"
+                value="<%= (mode === 'edit' && student) ? (student.age || '') : '' %>">
+            </div>
+
+            <!-- Gender -->
+            <div class="mb-3">
+              <label class="form-label">Gender</label>
+              <div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="radio" name="gender" id="genderMale" value="Male"
+                    <%= (mode === 'edit' && student && student.gender === 'Male') ? 'checked' : '' %>>
+                  <label class="form-check-label" for="genderMale">Male</label>
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="radio" name="gender" id="genderFemale" value="Female"
+                    <%= (mode === 'edit' && student && student.gender === 'Female') ? 'checked' : '' %>>
+                  <label class="form-check-label" for="genderFemale">Female</label>
+                </div>
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="radio" name="gender" id="genderOther" value="Other"
+                    <%= (mode === 'edit' && student && student.gender === 'Other') ? 'checked' : '' %>>
+                  <label class="form-check-label" for="genderOther">Other</label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Enrollment Date -->
+            <div class="mb-3">
+              <label for="enrollment_date" class="form-label">Enrollment Date</label>
+              <input type="date" class="form-control" id="enrollment_date" name="enrollment_date"
+                value="<%= (mode === 'edit' && student && student.enrollment_date) ?
+                  new Date(student.enrollment_date).toISOString().split('T')[0] :
+                  new Date().toISOString().split('T')[0] %>">
+            </div>
+
+            <!-- Active -->
+            <div class="mb-4">
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" id="active" name="active" value="1"
+                  <%= (mode === 'edit' && student) ? (student.active ? 'checked' : '') : 'checked' %>>
+                <label class="form-check-label" for="active">Active Student</label>
+              </div>
+            </div>
+
+            <!-- Buttons -->
+            <div class="d-flex gap-2">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg me-1"></i>
+                <%= mode === 'edit' ? 'Update Student' : 'Add Student' %>
+              </button>
+              <a href="/students" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

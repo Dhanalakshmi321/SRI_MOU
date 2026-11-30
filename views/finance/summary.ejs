@@ -1,0 +1,317 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <!-- Page Header -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h2 class="mb-2 mb-md-0">Financial Summary</h2>
+  </div>
+
+  <!-- Month/Year Selector -->
+  <div class="card shadow-sm mb-4">
+    <div class="card-body">
+      <form method="GET" action="/finance/summary" class="row g-3 align-items-end">
+        <div class="col-12 col-sm-4 col-md-3">
+          <label for="month" class="form-label">Month</label>
+          <select class="form-select" id="month" name="month" required>
+            <%
+              const monthNames = ['January','February','March','April','May','June',
+                'July','August','September','October','November','December'];
+              const selMonth = typeof month !== 'undefined' ? month : (new Date().getMonth() + 1);
+            %>
+            <% for (let i = 1; i <= 12; i++) { %>
+              <option value="<%= i %>" <%= (selMonth == i) ? 'selected' : '' %>>
+                <%= monthNames[i - 1] %>
+              </option>
+            <% } %>
+          </select>
+        </div>
+        <div class="col-12 col-sm-4 col-md-3">
+          <label for="year" class="form-label">Year</label>
+          <select class="form-select" id="year" name="year" required>
+            <%
+              const currentYear = new Date().getFullYear();
+              const selYear = typeof year !== 'undefined' ? year : currentYear;
+            %>
+            <% for (let y = currentYear + 1; y >= currentYear - 5; y--) { %>
+              <option value="<%= y %>" <%= (selYear == y) ? 'selected' : '' %>>
+                <%= y %>
+              </option>
+            <% } %>
+          </select>
+        </div>
+        <div class="col-12 col-sm-4 col-md-3">
+          <button type="submit" class="btn btn-primary w-100">
+            <i class="bi bi-bar-chart me-1"></i> Generate Summary
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <% if (typeof summaryData !== 'undefined' && summaryData) { %>
+
+    <!-- Display Period -->
+    <p class="text-muted mb-4">
+      <i class="bi bi-calendar3 me-1"></i>
+      Showing summary for <strong><%= monthNames[(month || 1) - 1] %> <%= year %></strong>
+    </p>
+
+    <!-- Grand Total -->
+    <div class="row g-3 mb-4">
+      <div class="col-12 col-md-6 col-lg-4 mx-auto">
+        <div class="card shadow border-primary border-2 text-center">
+          <div class="card-body py-4">
+            <div class="text-muted mb-1">Grand Total Expenses</div>
+            <div class="display-5 fw-bold text-primary">
+              ₹<%= summaryData.grandTotal ? Number(summaryData.grandTotal).toLocaleString('en-IN') : '0' %>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Chart and Category Breakdown -->
+    <div class="row g-4 mb-4">
+      <!-- Chart -->
+      <div class="col-12 col-lg-7">
+        <div class="card shadow-sm h-100">
+          <div class="card-header bg-white">
+            <h5 class="mb-0"><i class="bi bi-pie-chart me-2"></i>Expenses by Category</h5>
+          </div>
+          <div class="card-body d-flex align-items-center justify-content-center">
+            <div style="max-width: 400px; width: 100%;">
+              <canvas id="categoryChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Category Breakdown Table -->
+      <div class="col-12 col-lg-5">
+        <div class="card shadow-sm h-100">
+          <div class="card-header bg-white">
+            <h5 class="mb-0"><i class="bi bi-list-ul me-2"></i>Category Breakdown</h5>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Category</th>
+                    <th class="text-end">Amount</th>
+                    <th class="text-end">% of Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <%
+                    const catDisplayNames = {
+                      salary: 'Salary', travel: 'Travel', food: 'Food',
+                      stationery: 'Stationery', resources: 'Resources/Papers',
+                      meeting: 'Meeting', other: 'Other'
+                    };
+                    const grandTotal = summaryData.grandTotal || 0;
+                  %>
+                  <% if (summaryData.byCategory && summaryData.byCategory.length) { %>
+                    <% summaryData.byCategory.forEach(function(item) { %>
+                      <tr>
+                        <td><%= catDisplayNames[item.category] || item.category %></td>
+                        <td class="text-end fw-semibold text-nowrap">
+                          ₹<%= Number(item.total).toLocaleString('en-IN') %>
+                        </td>
+                        <td class="text-end">
+                          <%= grandTotal > 0 ? ((item.total / grandTotal) * 100).toFixed(1) : '0.0' %>%
+                        </td>
+                      </tr>
+                    <% }); %>
+                  <% } else { %>
+                    <tr>
+                      <td colspan="3" class="text-center text-muted py-3">No data available</td>
+                    </tr>
+                  <% } %>
+                </tbody>
+                <tfoot class="table-light">
+                  <tr>
+                    <th>Total</th>
+                    <th class="text-end text-nowrap">₹<%= grandTotal ? Number(grandTotal).toLocaleString('en-IN') : '0' %></th>
+                    <th class="text-end">100%</th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Kendra-wise Expenses -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-building me-2"></i>Kendra-wise Expenses</h5>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Kendra Name</th>
+                <th class="text-end">Salary</th>
+                <th class="text-end">Other Expenses</th>
+                <th class="text-end">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% if (summaryData.byKendra && summaryData.byKendra.length) { %>
+                <% summaryData.byKendra.forEach(function(item) { %>
+                  <tr>
+                    <td><%= item.kendra_name || 'Trust Level' %></td>
+                    <td class="text-end text-nowrap">
+                      ₹<%= item.salary ? Number(item.salary).toLocaleString('en-IN') : '0' %>
+                    </td>
+                    <td class="text-end text-nowrap">
+                      ₹<%= item.other_expenses ? Number(item.other_expenses).toLocaleString('en-IN') : '0' %>
+                    </td>
+                    <td class="text-end fw-bold text-nowrap">
+                      ₹<%= item.total ? Number(item.total).toLocaleString('en-IN') : '0' %>
+                    </td>
+                  </tr>
+                <% }); %>
+              <% } else { %>
+                <tr>
+                  <td colspan="4" class="text-center text-muted py-3">No kendra-wise data available</td>
+                </tr>
+              <% } %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Salary Summary -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-wallet2 me-2"></i>Salary Summary</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-12 col-sm-6">
+            <div class="d-flex align-items-center p-3 bg-success bg-opacity-10 rounded">
+              <div class="me-3">
+                <i class="bi bi-check-circle-fill text-success fs-2"></i>
+              </div>
+              <div>
+                <div class="text-muted small">Paid</div>
+                <div class="fw-bold fs-5 text-success">
+                  <%= summaryData.salaryStatus ? summaryData.salaryStatus.paid : 0 %> payments
+                </div>
+                <div class="text-muted small">
+                  ₹<%= summaryData.salaryStatus && summaryData.salaryStatus.paidAmount ? Number(summaryData.salaryStatus.paidAmount).toLocaleString('en-IN') : '0' %>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6">
+            <div class="d-flex align-items-center p-3 bg-warning bg-opacity-10 rounded">
+              <div class="me-3">
+                <i class="bi bi-clock-fill text-warning fs-2"></i>
+              </div>
+              <div>
+                <div class="text-muted small">Pending</div>
+                <div class="fw-bold fs-5 text-warning">
+                  <%= summaryData.salaryStatus ? summaryData.salaryStatus.pending : 0 %> payments
+                </div>
+                <div class="text-muted small">
+                  ₹<%= summaryData.salaryStatus && summaryData.salaryStatus.pendingAmount ? Number(summaryData.salaryStatus.pendingAmount).toLocaleString('en-IN') : '0' %>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Download Report -->
+    <div class="text-center mb-4">
+      <a href="/reports/generate?type=expense&month=<%= month %>&year=<%= year %>" class="btn btn-outline-primary btn-lg">
+        <i class="bi bi-download me-2"></i>Download Report
+      </a>
+    </div>
+
+  <% } else { %>
+
+    <!-- No Data State -->
+    <div class="card shadow-sm">
+      <div class="card-body text-center py-5">
+        <i class="bi bi-graph-up display-4 text-muted"></i>
+        <h5 class="mt-3">Select a Period</h5>
+        <p class="text-muted">Choose a month and year above and click "Generate Summary" to view the financial overview.</p>
+      </div>
+    </div>
+
+  <% } %>
+
+</div>
+
+<!-- Chart.js -->
+<% if (typeof summaryData !== 'undefined' && summaryData && summaryData.byCategory && summaryData.byCategory.length) { %>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+  (function() {
+    const catLabels = {
+      salary: 'Salary', travel: 'Travel', food: 'Food',
+      stationery: 'Stationery', resources: 'Resources/Papers',
+      meeting: 'Meeting', other: 'Other'
+    };
+    const catColors = {
+      salary: '#198754', travel: '#0dcaf0', food: '#ffc107',
+      stationery: '#6c757d', resources: '#212529',
+      meeting: '#dc3545', other: '#0d6efd'
+    };
+
+    const rawData = <%- JSON.stringify(summaryData.byCategory) %>;
+    const labels = rawData.map(function(d) { return catLabels[d.category] || d.category; });
+    const values = rawData.map(function(d) { return Number(d.total); });
+    const colors = rawData.map(function(d) { return catColors[d.category] || '#adb5bd'; });
+
+    const ctx = document.getElementById('categoryChart').getContext('2d');
+    new Chart(ctx, {
+      type: 'pie',
+      data: {
+        labels: labels,
+        datasets: [{
+          data: values,
+          backgroundColor: colors,
+          borderWidth: 2,
+          borderColor: '#fff'
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: true,
+        plugins: {
+          legend: {
+            position: 'bottom',
+            labels: {
+              padding: 15,
+              usePointStyle: true,
+              pointStyleWidth: 10
+            }
+          },
+          tooltip: {
+            callbacks: {
+              label: function(context) {
+                const val = context.parsed;
+                const total = context.dataset.data.reduce(function(a, b) { return a + b; }, 0);
+                const pct = total > 0 ? ((val / total) * 100).toFixed(1) : 0;
+                return context.label + ': ₹' + val.toLocaleString('en-IN') + ' (' + pct + '%)';
+              }
+            }
+          }
+        }
+      }
+    });
+  })();
+</script>
+<% } %>
+
+<%- include('../partials/footer') %>

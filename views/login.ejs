@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - SRI MOURYA RURAL EDUCATION TRUST</title>
+
+    <!-- Bootstrap 5.3 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet"
+          integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous">
+
+    <!-- Font Awesome 6 -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet"
+          integrity="sha512-DTOQO9RWCH3ppGqcWaEA1BIZOC6xxalwEsw9c2QQeAIftl+Vegovlnee1c9QX4TctnWMn13TZye+giMm8e2LwA=="
+          crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #0d4f2b 0%, #1a6b3c 25%, #2d8b55 50%, #1a6b3c 75%, #0d4f2b 100%);
+            background-size: 400% 400%;
+            animation: gradientShift 15s ease infinite;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        @keyframes gradientShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        .login-wrapper {
+            width: 100%;
+            max-width: 440px;
+            padding: 1rem;
+        }
+
+        .login-card {
+            background: rgba(255, 255, 255, 0.97);
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .login-header {
+            background: linear-gradient(135deg, #f8f9fa, #ffffff);
+            padding: 2.5rem 2rem 1.5rem;
+            text-align: center;
+            border-bottom: 3px solid #ff9933;
+        }
+
+        .login-header .trust-icon {
+            font-size: 3.5rem;
+            display: block;
+            margin-bottom: 0.75rem;
+        }
+
+        .login-header h1 {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #1a6b3c;
+            margin-bottom: 0.25rem;
+            letter-spacing: 0.5px;
+        }
+
+        .login-header p {
+            color: #6c757d;
+            font-size: 0.9rem;
+            margin: 0;
+        }
+
+        .login-body {
+            padding: 2rem;
+        }
+
+        .form-floating {
+            margin-bottom: 1rem;
+        }
+
+        .form-floating .form-control {
+            border: 2px solid #e9ecef;
+            border-radius: 10px;
+            padding-left: 2.75rem;
+            height: 3.25rem;
+            font-size: 0.95rem;
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .form-floating .form-control:focus {
+            border-color: #1a6b3c;
+            box-shadow: 0 0 0 0.2rem rgba(26, 107, 60, 0.15);
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 1rem;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #adb5bd;
+            z-index: 5;
+            font-size: 1rem;
+            transition: color 0.3s ease;
+        }
+
+        .input-group-custom:focus-within .input-icon {
+            color: #1a6b3c;
+        }
+
+        .btn-login {
+            background: linear-gradient(135deg, #1a6b3c, #2d8b55);
+            border: none;
+            border-radius: 10px;
+            padding: 0.75rem;
+            font-size: 1.05rem;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(26, 107, 60, 0.3);
+        }
+
+        .btn-login:hover {
+            background: linear-gradient(135deg, #145a31, #1a6b3c);
+            box-shadow: 0 6px 20px rgba(26, 107, 60, 0.4);
+            transform: translateY(-1px);
+        }
+
+        .btn-login:active {
+            transform: translateY(0);
+        }
+
+        .saffron-accent {
+            height: 4px;
+            background: linear-gradient(90deg, #ff9933, #ff6600, #ff9933);
+            border-radius: 0 0 16px 16px;
+        }
+
+        .tricolor-bar {
+            display: flex;
+            height: 4px;
+        }
+
+        .tricolor-bar .saffron { flex: 1; background: #ff9933; }
+        .tricolor-bar .white { flex: 1; background: #ffffff; }
+        .tricolor-bar .green { flex: 1; background: #138808; }
+    </style>
+</head>
+<body>
+
+<div class="login-wrapper">
+    <!-- Flash Messages -->
+    <% if (typeof success_msg !== 'undefined' && success_msg && success_msg.length > 0) { %>
+        <div class="alert alert-success alert-dismissible fade show border-0 shadow-sm mb-3" role="alert">
+            <i class="fas fa-check-circle me-2"></i> <%= success_msg %>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    <% } %>
+
+    <% if (typeof error_msg !== 'undefined' && error_msg && error_msg.length > 0) { %>
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm mb-3" role="alert">
+            <i class="fas fa-exclamation-triangle me-2"></i> <%= error_msg %>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    <% } %>
+
+    <% if (typeof info_msg !== 'undefined' && info_msg && info_msg.length > 0) { %>
+        <div class="alert alert-info alert-dismissible fade show border-0 shadow-sm mb-3" role="alert">
+            <i class="fas fa-info-circle me-2"></i> <%= info_msg %>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    <% } %>
+
+    <div class="login-card">
+        <div class="tricolor-bar">
+            <div class="saffron"></div>
+            <div class="white"></div>
+            <div class="green"></div>
+        </div>
+
+        <div class="login-header">
+            <span class="trust-icon">&#127979;</span>
+            <h1>SRI MOURYA RURAL EDUCATION TRUST</h1>
+            <p>Kalika Kendra Management System</p>
+        </div>
+
+        <div class="login-body">
+            <form action="/login" method="POST">
+                <div class="position-relative input-group-custom mb-3">
+                    <i class="fas fa-user input-icon" style="top: 1.65rem;"></i>
+                    <input type="text" class="form-control" id="username" name="username"
+                           placeholder="Username" required autofocus
+                           style="padding-left: 2.75rem; height: 3.25rem; border: 2px solid #e9ecef; border-radius: 10px;">
+                    <label class="visually-hidden" for="username">Username</label>
+                </div>
+
+                <div class="position-relative input-group-custom mb-4">
+                    <i class="fas fa-lock input-icon" style="top: 1.65rem;"></i>
+                    <input type="password" class="form-control" id="password" name="password"
+                           placeholder="Password" required
+                           style="padding-left: 2.75rem; height: 3.25rem; border: 2px solid #e9ecef; border-radius: 10px;">
+                    <label class="visually-hidden" for="password">Password</label>
+                </div>
+
+                <button type="submit" class="btn btn-success btn-login w-100 text-white">
+                    <i class="fas fa-sign-in-alt me-2"></i> Login
+                </button>
+            </form>
+        </div>
+
+        <div class="saffron-accent"></div>
+    </div>
+
+    <p class="text-center text-white-50 mt-3 small">
+        &copy; 2024 SRI MOURYA RURAL EDUCATION TRUST
+    </p>
+</div>
+
+<!-- Bootstrap 5.3 JS Bundle -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"
+        integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL"
+        crossorigin="anonymous"></script>
+
+</body>
+</html>

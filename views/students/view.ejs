@@ -1,0 +1,281 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <!-- Back Button and Title -->
+  <div class="d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center mb-4">
+    <div>
+      <a href="/students" class="btn btn-outline-secondary btn-sm mb-2">
+        <i class="bi bi-arrow-left me-1"></i> Back to Students
+      </a>
+      <h2 class="mb-0 mt-2"><%= student.name %></h2>
+    </div>
+    <% if (user && (user.role === 'admin' || user.role === 'teacher')) { %>
+      <a href="/students/<%= student.id %>/edit" class="btn btn-warning mt-2 mt-sm-0">
+        <i class="bi bi-pencil me-1"></i> Edit Student
+      </a>
+    <% } %>
+  </div>
+
+  <!-- Student Info Card -->
+  <div class="card mb-4">
+    <div class="card-header">
+      <h5 class="card-title mb-0">Student Information</h5>
+    </div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Full Name</small>
+          <strong><%= student.name %></strong>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Father's Name</small>
+          <strong><%= student.father_name || '-' %></strong>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Mother's Name</small>
+          <strong><%= student.mother_name || '-' %></strong>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Class</small>
+          <strong>Class <%= student.class %></strong>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Age</small>
+          <strong><%= student.age || '-' %></strong>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Gender</small>
+          <strong><%= student.gender || '-' %></strong>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Kendra</small>
+          <% if (student.kendra_id) { %>
+            <a href="/kendras/<%= student.kendra_id %>" class="fw-bold text-decoration-none">
+              <%= student.kendra_name %>
+            </a>
+          <% } else { %>
+            <strong>-</strong>
+          <% } %>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Enrollment Date</small>
+          <strong><%= student.enrollment_date ? new Date(student.enrollment_date).toLocaleDateString('en-IN') : '-' %></strong>
+        </div>
+        <div class="col-sm-6 col-md-4 mb-3">
+          <small class="text-muted d-block">Status</small>
+          <span class="badge <%= student.active ? 'bg-success' : 'bg-secondary' %>">
+            <%= student.active ? 'Active' : 'Inactive' %>
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Performance History -->
+  <div class="card mb-4">
+    <div class="card-header d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center">
+      <h5 class="card-title mb-2 mb-sm-0">Performance History</h5>
+      <a href="/students/<%= student.id %>/performance/add" class="btn btn-primary btn-sm">
+        <i class="bi bi-plus-circle me-1"></i> Add Performance
+      </a>
+    </div>
+    <div class="card-body">
+      <% if (performance && performance.length > 0) { %>
+
+        <!-- Summary Stats -->
+        <div class="row g-3 mb-4">
+          <div class="col-6 col-md-4">
+            <div class="border rounded p-3 text-center">
+              <small class="text-muted d-block">Average Score</small>
+              <h4 class="mb-0 text-primary"><%= avgScore != null ? avgScore.toFixed(1) + '%' : '-' %></h4>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="border rounded p-3 text-center">
+              <small class="text-muted d-block">Average Attendance</small>
+              <h4 class="mb-0 text-info"><%= avgAttendance != null ? avgAttendance.toFixed(1) + '%' : '-' %></h4>
+            </div>
+          </div>
+          <div class="col-12 col-md-4">
+            <div class="border rounded p-3 text-center">
+              <small class="text-muted d-block">Overall Grade</small>
+              <%
+                let overallGrade = '-';
+                let overallGradeClass = 'text-secondary';
+                if (avgScore != null) {
+                  if (avgScore >= 90) { overallGrade = 'A'; overallGradeClass = 'text-success'; }
+                  else if (avgScore >= 75) { overallGrade = 'B'; overallGradeClass = 'text-primary'; }
+                  else if (avgScore >= 60) { overallGrade = 'C'; overallGradeClass = 'text-warning'; }
+                  else if (avgScore >= 40) { overallGrade = 'D'; overallGradeClass = 'text-orange'; }
+                  else { overallGrade = 'F'; overallGradeClass = 'text-danger'; }
+                }
+              %>
+              <h4 class="mb-0 <%= overallGradeClass %>"><%= overallGrade %></h4>
+            </div>
+          </div>
+        </div>
+
+        <!-- Performance Table -->
+        <div class="table-responsive">
+          <table class="table table-hover align-middle">
+            <thead class="table-light">
+              <tr>
+                <th>Month/Year</th>
+                <th>Test Score</th>
+                <th>Max Score</th>
+                <th>Percentage</th>
+                <th>Grade</th>
+                <th>Attendance</th>
+                <th>Topics Covered</th>
+                <th>Remarks</th>
+              </tr>
+            </thead>
+            <tbody>
+              <%
+                const monthNames = ['January','February','March','April','May','June',
+                  'July','August','September','October','November','December'];
+              %>
+              <% performance.forEach(function(p) { %>
+                <tr>
+                  <td><%= monthNames[p.month - 1] %> <%= p.year %></td>
+                  <td><%= p.test_score != null ? p.test_score : '-' %></td>
+                  <td><%= p.max_score != null ? p.max_score : '-' %></td>
+                  <td>
+                    <% if (p.test_score != null && p.max_score) { %>
+                      <%= ((p.test_score / p.max_score) * 100).toFixed(1) %>%
+                    <% } else { %>
+                      -
+                    <% } %>
+                  </td>
+                  <td>
+                    <% if (p.grade) { %>
+                      <%
+                        let gClass = 'bg-secondary';
+                        if (p.grade === 'A') gClass = 'bg-success';
+                        else if (p.grade === 'B') gClass = 'bg-primary';
+                        else if (p.grade === 'C') gClass = 'bg-warning text-dark';
+                        else if (p.grade === 'D') gClass = 'bg-orange';
+                        else if (p.grade === 'F') gClass = 'bg-danger';
+                      %>
+                      <span class="badge <%= gClass %>"><%= p.grade %></span>
+                    <% } else { %>
+                      -
+                    <% } %>
+                  </td>
+                  <td>
+                    <% if (p.attendance_days != null && p.total_working_days) { %>
+                      <%= p.attendance_days %>/<%= p.total_working_days %>
+                    <% } else { %>
+                      -
+                    <% } %>
+                  </td>
+                  <td><%= p.topics_covered || '-' %></td>
+                  <td><%= p.remarks || '-' %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Performance Chart -->
+        <div class="mt-4">
+          <h6>Performance Trend</h6>
+          <canvas id="performanceChart" height="100"></canvas>
+        </div>
+
+      <% } else { %>
+        <div class="text-center py-4">
+          <i class="bi bi-clipboard-data display-4 text-muted"></i>
+          <p class="mt-3 text-muted mb-0">No performance data yet. Add the first performance record.</p>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<style>
+  .bg-orange {
+    background-color: #fd7e14 !important;
+    color: #fff;
+  }
+  .text-orange {
+    color: #fd7e14 !important;
+  }
+</style>
+
+<% if (performance && performance.length > 0) { %>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  document.addEventListener('DOMContentLoaded', function() {
+    const ctx = document.getElementById('performanceChart').getContext('2d');
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+    const perfData = <%- JSON.stringify(performance) %>;
+
+    const labels = perfData.map(function(p) {
+      return monthNames[p.month - 1] + ' ' + p.year;
+    });
+
+    const scores = perfData.map(function(p) {
+      if (p.test_score != null && p.max_score) {
+        return ((p.test_score / p.max_score) * 100).toFixed(1);
+      }
+      return null;
+    });
+
+    const attendance = perfData.map(function(p) {
+      if (p.attendance_days != null && p.total_working_days) {
+        return ((p.attendance_days / p.total_working_days) * 100).toFixed(1);
+      }
+      return null;
+    });
+
+    new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          {
+            label: 'Score %',
+            data: scores,
+            borderColor: '#0d6efd',
+            backgroundColor: 'rgba(13, 110, 253, 0.1)',
+            fill: true,
+            tension: 0.3,
+            spanGaps: true
+          },
+          {
+            label: 'Attendance %',
+            data: attendance,
+            borderColor: '#0dcaf0',
+            backgroundColor: 'rgba(13, 202, 240, 0.1)',
+            fill: true,
+            tension: 0.3,
+            spanGaps: true
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: {
+            position: 'top'
+          }
+        },
+        scales: {
+          y: {
+            beginAtZero: true,
+            max: 100,
+            ticks: {
+              callback: function(value) { return value + '%'; }
+            }
+          }
+        }
+      }
+    });
+  });
+</script>
+<% } %>
+
+<%- include('../partials/footer') %>

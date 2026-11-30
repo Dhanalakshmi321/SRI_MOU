@@ -1,0 +1,9 @@
+node_modules/
+.env
+database/*.db
+public/uploads/kendra-photos/*
+public/uploads/meeting-photos/*
+!public/uploads/kendra-photos/.gitkeep
+!public/uploads/meeting-photos/.gitkeep
+*.log
+.DS_Store

@@ -1,0 +1,127 @@
+<%- include('../partials/header') %>
+
+<div class="container py-4 fade-in">
+  <!-- Page Header -->
+  <div class="page-header">
+    <h2><i class="bi bi-clock-history me-2"></i>Available Data by Month</h2>
+    <a href="/reports" class="btn btn-primary">
+      <i class="bi bi-file-earmark-bar-graph me-1"></i>Report Generator
+    </a>
+  </div>
+
+  <!-- History Table -->
+  <div class="card">
+    <div class="card-body p-0">
+      <% if (history && history.length > 0) { %>
+        <div class="table-responsive">
+          <table class="table table-hover mb-0">
+            <thead>
+              <tr>
+                <th><i class="bi bi-calendar3 me-1"></i>Month / Year</th>
+                <th class="text-center"><i class="bi bi-house-door me-1"></i>Kendras</th>
+                <th class="text-center"><i class="bi bi-mortarboard me-1"></i>Performance</th>
+                <th class="text-center"><i class="bi bi-cash me-1"></i>Expenses</th>
+                <th class="text-center"><i class="bi bi-people me-1"></i>Meetings</th>
+                <th class="text-center">Quick Downloads</th>
+              </tr>
+            </thead>
+            <tbody>
+              <%
+                const monthNames = ['', 'January', 'February', 'March', 'April', 'May', 'June',
+                  'July', 'August', 'September', 'October', 'November', 'December'];
+              %>
+              <% history.forEach(function(row) { %>
+                <tr>
+                  <td>
+                    <strong><%= monthNames[row.month] %> <%= row.year %></strong>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-success rounded-pill"><%= row.kendraCount %></span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-primary rounded-pill"><%= row.performanceCount %></span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-danger rounded-pill"><%= row.expenseCount %></span>
+                  </td>
+                  <td class="text-center">
+                    <span class="badge bg-warning text-dark rounded-pill"><%= row.meetingCount %></span>
+                  </td>
+                  <td class="text-center">
+                    <div class="btn-group btn-group-sm" role="group">
+                      <a href="/reports/generate?type=trust_overview&month=<%= row.month %>&year=<%= row.year %>"
+                         class="btn btn-outline-success" target="_blank"
+                         data-bs-toggle="tooltip" title="Trust Overview">
+                        <i class="bi bi-building"></i>
+                      </a>
+                      <a href="/reports/generate?type=expense&month=<%= row.month %>&year=<%= row.year %>"
+                         class="btn btn-outline-danger" target="_blank"
+                         data-bs-toggle="tooltip" title="Expense Report">
+                        <i class="bi bi-cash-stack"></i>
+                      </a>
+                      <a href="/reports/generate?type=kendra&month=<%= row.month %>&year=<%= row.year %>"
+                         class="btn btn-outline-primary" target="_blank"
+                         data-bs-toggle="tooltip" title="Kendra Report">
+                        <i class="bi bi-house-door"></i>
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              <% }); %>
+            </tbody>
+          </table>
+        </div>
+      <% } else { %>
+        <!-- Empty State -->
+        <div class="text-center py-5">
+          <i class="bi bi-inbox display-1 text-muted"></i>
+          <h4 class="mt-3 text-muted">No Report Data Available</h4>
+          <p class="text-muted mb-4">
+            Data will appear here once kendras start recording student performance, expenses, and meetings.
+          </p>
+          <a href="/reports" class="btn btn-primary">
+            <i class="bi bi-file-earmark-bar-graph me-1"></i>Go to Report Generator
+          </a>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <% if (history && history.length > 0) { %>
+    <!-- Summary -->
+    <div class="row g-3 mt-3">
+      <div class="col-md-3">
+        <div class="card stat-card green p-3">
+          <div class="stat-label">Months with Data</div>
+          <div class="stat-value"><%= history.length %></div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card stat-card blue p-3">
+          <div class="stat-label">Total Performance Entries</div>
+          <div class="stat-value">
+            <%= history.reduce(function(sum, r) { return sum + (r.performanceCount || 0); }, 0) %>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card stat-card red p-3">
+          <div class="stat-label">Total Expense Entries</div>
+          <div class="stat-value">
+            <%= history.reduce(function(sum, r) { return sum + (r.expenseCount || 0); }, 0) %>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card stat-card orange p-3">
+          <div class="stat-label">Total Meetings</div>
+          <div class="stat-value">
+            <%= history.reduce(function(sum, r) { return sum + (r.meetingCount || 0); }, 0) %>
+          </div>
+        </div>
+      </div>
+    </div>
+  <% } %>
+</div>
+
+<%- include('../partials/footer') %>

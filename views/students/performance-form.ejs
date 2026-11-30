@@ -1,0 +1,111 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8 col-xl-6">
+
+      <a href="/students/<%= student.id %>" class="btn btn-outline-secondary btn-sm mb-3">
+        <i class="bi bi-arrow-left me-1"></i> Back to Student
+      </a>
+
+      <h2 class="mb-4">Add Performance for <%= student.name %></h2>
+
+      <div class="card">
+        <div class="card-body">
+          <form method="POST" action="/students/<%= student.id %>/performance/add">
+
+            <div class="row g-3">
+              <!-- Month -->
+              <div class="col-sm-6">
+                <label for="month" class="form-label">Month <span class="text-danger">*</span></label>
+                <select class="form-select" id="month" name="month" required>
+                  <option value="">Select Month</option>
+                  <%
+                    const months = ['January','February','March','April','May','June',
+                      'July','August','September','October','November','December'];
+                  %>
+                  <% for (let i = 0; i < 12; i++) { %>
+                    <option value="<%= i + 1 %>"><%= months[i] %></option>
+                  <% } %>
+                </select>
+              </div>
+
+              <!-- Year -->
+              <div class="col-sm-6">
+                <label for="year" class="form-label">Year <span class="text-danger">*</span></label>
+                <select class="form-select" id="year" name="year" required>
+                  <option value="">Select Year</option>
+                  <%
+                    const currentYear = new Date().getFullYear();
+                  %>
+                  <option value="<%= currentYear %>" selected><%= currentYear %></option>
+                  <option value="<%= currentYear - 1 %>"><%= currentYear - 1 %></option>
+                </select>
+              </div>
+
+              <!-- Test Score -->
+              <div class="col-sm-6">
+                <label for="test_score" class="form-label">Test Score <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" id="test_score" name="test_score"
+                  min="0" step="0.5" required>
+              </div>
+
+              <!-- Max Score -->
+              <div class="col-sm-6">
+                <label for="max_score" class="form-label">Max Score <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" id="max_score" name="max_score"
+                  min="1" value="100" required>
+              </div>
+
+              <!-- Attendance Days -->
+              <div class="col-sm-6">
+                <label for="attendance_days" class="form-label">Attendance Days <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" id="attendance_days" name="attendance_days"
+                  min="0" required>
+              </div>
+
+              <!-- Total Working Days -->
+              <div class="col-sm-6">
+                <label for="total_working_days" class="form-label">Total Working Days <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" id="total_working_days" name="total_working_days"
+                  min="1" value="25" required>
+              </div>
+
+              <!-- Topics Covered -->
+              <div class="col-12">
+                <label for="topics_covered" class="form-label">Topics Covered</label>
+                <textarea class="form-control" id="topics_covered" name="topics_covered" rows="3"
+                  placeholder="Enter topics covered during this month..."></textarea>
+              </div>
+
+              <!-- Remarks -->
+              <div class="col-12">
+                <label for="remarks" class="form-label">Remarks</label>
+                <textarea class="form-control" id="remarks" name="remarks" rows="2"
+                  placeholder="Any additional remarks..."></textarea>
+              </div>
+            </div>
+
+            <div class="alert alert-info mt-3 mb-0">
+              <i class="bi bi-info-circle me-1"></i>
+              Grade will be auto-calculated based on the test score percentage:
+              A (90%+), B (75-89%), C (60-74%), D (40-59%), F (below 40%).
+            </div>
+
+            <!-- Buttons -->
+            <div class="d-flex gap-2 mt-4">
+              <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg me-1"></i> Save Performance
+              </button>
+              <a href="/students/<%= student.id %>" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+
+          </form>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

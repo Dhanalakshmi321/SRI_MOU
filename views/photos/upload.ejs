@@ -1,0 +1,116 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <!-- Page Header -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h2 class="mb-2 mb-md-0">
+      <i class="bi bi-cloud-arrow-up me-2"></i>Upload Kendra Photos
+    </h2>
+    <a href="/photos" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i> Back to Gallery
+    </a>
+  </div>
+
+  <form method="POST" action="/photos/upload" enctype="multipart/form-data">
+
+    <!-- Photo Details -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-info-circle me-2"></i>Photo Details</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-12 col-md-6">
+            <label for="kendra_id" class="form-label">Kendra <span class="text-danger">*</span></label>
+            <select class="form-select" id="kendra_id" name="kendra_id" required>
+              <option value="">Select Kendra</option>
+              <% if (typeof kendras !== 'undefined' && kendras) { %>
+                <% kendras.forEach(function(k) { %>
+                  <option value="<%= k.id %>"><%= k.name %></option>
+                <% }); %>
+              <% } %>
+            </select>
+          </div>
+          <div class="col-12 col-md-6">
+            <label for="date" class="form-label">Date</label>
+            <input type="date" class="form-control" id="date" name="date">
+          </div>
+          <div class="col-12">
+            <label for="caption" class="form-label">Caption</label>
+            <input type="text" class="form-control" id="caption" name="caption"
+                   placeholder="Brief description of the photos">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Select Photos -->
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-camera me-2"></i>Select Photos</h5>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <div class="col-12">
+            <label for="photoInput" class="form-label">Photos <span class="text-danger">*</span></label>
+            <input type="file" class="form-control" id="photoInput" name="photos"
+                   multiple accept="image/*" required>
+            <div class="form-text">You can select up to 5 photos. Accepted formats: JPG, PNG, GIF.</div>
+          </div>
+          <div class="col-12" id="previewArea">
+            <div class="row g-2 mt-2" id="previewContainer"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Form Actions -->
+    <div class="d-flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-cloud-arrow-up me-1"></i> Upload Photos
+      </button>
+      <a href="/photos" class="btn btn-outline-secondary">Cancel</a>
+    </div>
+
+  </form>
+
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Set date to today by default
+  var dateInput = document.getElementById('date');
+  if (dateInput && !dateInput.value) {
+    var today = new Date().toISOString().split('T')[0];
+    dateInput.value = today;
+  }
+
+  // Photo preview
+  document.getElementById('photoInput').addEventListener('change', function(e) {
+    var previewContainer = document.getElementById('previewContainer');
+    previewContainer.innerHTML = '';
+    var files = Array.from(e.target.files);
+
+    if (files.length > 5) {
+      alert('You can upload a maximum of 5 photos at a time.');
+      e.target.value = '';
+      return;
+    }
+
+    files.forEach(function(file) {
+      var reader = new FileReader();
+      reader.onload = function(event) {
+        var col = document.createElement('div');
+        col.className = 'col-4 col-sm-3 col-md-2';
+        col.innerHTML = '<img src="' + event.target.result + '" class="img-fluid rounded" style="height: 100px; width: 100%; object-fit: cover;" alt="Preview">' +
+            '<small class="text-muted d-block text-truncate">' + file.name + '</small>';
+        previewContainer.appendChild(col);
+      };
+      reader.readAsDataURL(file);
+    });
+  });
+});
+</script>
+
+<%- include('../partials/footer') %>

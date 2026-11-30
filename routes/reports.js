@@ -1,0 +1,1060 @@
+const express = require('express');
+const router = express.Router();
+const db = require('../database/setup');
+const { ensureAuthenticated, ensureAdmin } = require('../middleware/auth');
+const PDFDocument = require('pdfkit');
+
+// All report routes require authentication
+router.use(ensureAuthenticated);
+
+// Month names for display
+const MONTH_NAMES = [
+  '', 'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+// -------------------------------------------------------
+// Helper: draw a horizontal line across the page
+// -------------------------------------------------------
+function drawHorizontalLine(doc, y, startX, endX) {
+  doc.strokeColor('#333333')
+    .lineWidth(0.5)
+    .moveTo(startX, y)
+    .lineTo(endX, y)
+    .stroke();
+}
+
+// -------------------------------------------------------
+// Helper: draw a table with headers and rows
+// -------------------------------------------------------
+function drawTable(doc, startX, startY, headers, rows, colWidths) {
+  const rowHeight = 20;
+  const cellPadding = 5;
+  const tableWidth = colWidths.reduce((sum, w) => sum + w, 0);
+
+  // Draw header background
+  doc.fillColor('#2c3e50')
+    .rect(startX, startY, tableWidth, rowHeight)
+    .fill();
+
+  // Draw header text
+  let xPos = startX;
+  headers.forEach((header, i) => {
+    doc.fillColor('#ffffff')
+      .font('Helvetica-Bold')
+      .fontSize(9)
+      .text(header, xPos + cellPadding, startY + 5, {
+        width: colWidths[i] - cellPadding * 2,
+        align: 'left'
+      });
+    xPos += colWidths[i];
+  });
+
+  // Draw header bottom line
+  drawHorizontalLine(doc, startY + rowHeight, startX, startX + tableWidth);
+
+  // Draw data rows
+  let currentY = startY + rowHeight;
+  rows.forEach((row, rowIndex) => {
+    // Check if we need a new page
+    if (currentY + rowHeight > doc.page.height - 60) {
+      doc.addPage();
+      currentY = 50;
+
+      // Redraw header on new page
+      doc.fillColor('#2c3e50')
+        .rect(startX, currentY, tableWidth, rowHeight)
+        .fill();
+
+      xPos = startX;
+      headers.forEach((header, i) => {
+        doc.fillColor('#ffffff')
+          .font('Helvetica-Bold')
+          .fontSize(9)
+          .text(header, xPos + cellPadding, currentY + 5, {
+            width: colWidths[i] - cellPadding * 2,
+            align: 'left'
+          });
+        xPos += colWidths[i];
+      });
+
+      drawHorizontalLine(doc, currentY + rowHeight, startX, startX + tableWidth);
+      currentY += rowHeight;
+    }
+
+    // Alternate row background
+    if (rowIndex % 2 === 0) {
+      doc.fillColor('#f8f9fa')
+        .rect(startX, currentY, tableWidth, rowHeight)
+        .fill();
+    }
+
+    // Draw cell text
+    xPos = startX;
+    row.forEach((cell, i) => {
+      doc.fillColor('#333333')
+        .font('Helvetica')
+        .fontSize(8)
+        .text(String(cell != null ? cell : '-'), xPos + cellPadding, currentY + 5, {
+          width: colWidths[i] - cellPadding * 2,
+          align: 'left'
+        });
+      xPos += colWidths[i];
+    });
+
+    // Draw row bottom line
+    drawHorizontalLine(doc, currentY + rowHeight, startX, startX + tableWidth);
+    currentY += rowHeight;
+  });
+
+  // Draw vertical lines for each column
+  xPos = startX;
+  for (let i = 0; i <= headers.length; i++) {
+    doc.strokeColor('#cccccc')
+      .lineWidth(0.5)
+      .moveTo(xPos, startY)
+      .lineTo(xPos, currentY)
+      .stroke();
+    if (i < colWidths.length) {
+      xPos += colWidths[i];
+    }
+  }
+
+  return currentY + 10;
+}
+
+// -------------------------------------------------------
+// Helper: draw the trust header on a PDF page
+// -------------------------------------------------------
+function drawTrustHeader(doc, reportTitle, month, year) {
+  const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const startX = doc.page.margins.left;
+
+  // Trust name
+  doc.font('Helvetica-Bold')
+    .fontSize(18)
+    .fillColor('#1a5276')
+    .text('SRI MOURYA RURAL EDUCATION TRUST', startX, 40, {
+      width: pageWidth,
+      align: 'center'
+    });
+
+  // Subtitle
+  doc.font('Helvetica')
+    .fontSize(10)
+    .fillColor('#555555')
+    .text('Kalika Kendra Management System', startX, 62, {
+      width: pageWidth,
+      align: 'center'
+    });
+
+  // Decorative line under header
+  doc.strokeColor('#1a5276')
+    .lineWidth(2)
+    .moveTo(startX + 100, 78)
+    .lineTo(startX + pageWidth - 100, 78)
+    .stroke();
+
+  // Report title
+  doc.font('Helvetica-Bold')
+    .fontSize(14)
+    .fillColor('#2c3e50')
+    .text(reportTitle, startX, 90, {
+      width: pageWidth,
+      align: 'center'
+    });
+
+  // Report period
+  const monthName = MONTH_NAMES[parseInt(month, 10)] || month;
+  doc.font('Helvetica')
+    .fontSize(10)
+    .fillColor('#666666')
+    .text('Report Period: ' + monthName + ' ' + year, startX, 110, {
+      width: pageWidth,
+      align: 'center'
+    });
+
+  // Date generated
+  doc.fontSize(8)
+    .fillColor('#999999')
+    .text('Generated on: ' + new Date().toLocaleDateString('en-IN', {
+      day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    }), startX, 125, {
+      width: pageWidth,
+      align: 'center'
+    });
+
+  drawHorizontalLine(doc, 140, startX, startX + pageWidth);
+
+  return 155; // Y position after header
+}
+
+// -------------------------------------------------------
+// Helper: draw a section heading
+// -------------------------------------------------------
+function drawSectionHeading(doc, text, y) {
+  const startX = doc.page.margins.left;
+
+  // Check for page break
+  if (y + 30 > doc.page.height - 60) {
+    doc.addPage();
+    y = 50;
+  }
+
+  doc.font('Helvetica-Bold')
+    .fontSize(12)
+    .fillColor('#1a5276')
+    .text(text, startX, y);
+
+  drawHorizontalLine(doc, y + 16, startX, startX + 200);
+
+  return y + 25;
+}
+
+// -------------------------------------------------------
+// Helper: draw a key-value line
+// -------------------------------------------------------
+function drawKeyValue(doc, key, value, y, startX) {
+  if (!startX) startX = doc.page.margins.left;
+
+  if (y + 15 > doc.page.height - 60) {
+    doc.addPage();
+    y = 50;
+  }
+
+  doc.font('Helvetica-Bold')
+    .fontSize(9)
+    .fillColor('#333333')
+    .text(key + ': ', startX, y, { continued: true });
+
+  doc.font('Helvetica')
+    .fontSize(9)
+    .fillColor('#555555')
+    .text(String(value != null ? value : 'N/A'));
+
+  return y + 15;
+}
+
+// -------------------------------------------------------
+// Helper: format currency in INR
+// -------------------------------------------------------
+function formatCurrency(amount) {
+  if (amount == null) return 'Rs. 0.00';
+  return 'Rs. ' + Number(amount).toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+}
+
+// -------------------------------------------------------
+// 1. GET / - Report generator page
+// -------------------------------------------------------
+router.get('/', (req, res) => {
+  try {
+    const kendras = db.prepare(
+      'SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
+    ).all();
+
+    res.render('reports/index', {
+      kendras: kendras,
+      title: 'Report Generator'
+    });
+  } catch (err) {
+    console.error('Reports page error:', err.message);
+    req.flash('error', 'Could not load report generator');
+    res.redirect('/dashboard');
+  }
+});
+
+// -------------------------------------------------------
+// 2. GET /generate - Generate and download PDF report
+// -------------------------------------------------------
+router.get('/generate', (req, res) => {
+  try {
+    const { type, month, year, kendra_id } = req.query;
+
+    // Validate required params
+    if (!type || !month || !year) {
+      req.flash('error', 'Please select report type, month, and year');
+      return res.redirect('/reports');
+    }
+
+    const monthNum = parseInt(month, 10);
+    const yearNum = parseInt(year, 10);
+
+    if (monthNum < 1 || monthNum > 12 || yearNum < 2000 || yearNum > 2100) {
+      req.flash('error', 'Invalid month or year');
+      return res.redirect('/reports');
+    }
+
+    // Date range for the month
+    const monthPadded = String(monthNum).padStart(2, '0');
+    const monthStart = yearNum + '-' + monthPadded + '-01';
+    const nextMonth = monthNum === 12
+      ? (yearNum + 1) + '-01-01'
+      : yearNum + '-' + String(monthNum + 1).padStart(2, '0') + '-01';
+
+    // Create PDF document
+    const doc = new PDFDocument({
+      size: 'A4',
+      margins: { top: 40, bottom: 40, left: 50, right: 50 }
+    });
+
+    const monthName = MONTH_NAMES[monthNum];
+    const filename = 'report-' + type + '-' + monthName.toLowerCase() + '-' + yearNum + '.pdf';
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename=' + filename);
+    doc.pipe(res);
+
+    // Route to the appropriate report generator
+    if (type === 'kendra') {
+      generateKendraReport(doc, monthNum, yearNum, monthStart, nextMonth, kendra_id);
+    } else if (type === 'trust-overview') {
+      generateTrustOverviewReport(doc, monthNum, yearNum, monthStart, nextMonth);
+    } else if (type === 'expense') {
+      generateExpenseReport(doc, monthNum, yearNum, monthStart, nextMonth);
+    } else {
+      doc.font('Helvetica-Bold')
+        .fontSize(14)
+        .text('Invalid report type specified.', 50, 100);
+    }
+
+    // Log the report generation
+    try {
+      db.prepare(
+        'INSERT INTO monthly_reports (kendra_id, month, year, report_type, generated_by) VALUES (?, ?, ?, ?, ?)'
+      ).run(
+        kendra_id || null,
+        monthNum,
+        yearNum,
+        type === 'trust-overview' ? 'trust' : type,
+        req.session.user ? req.session.user.full_name : 'Unknown'
+      );
+    } catch (logErr) {
+      console.error('Could not log report generation:', logErr.message);
+    }
+
+    doc.end();
+  } catch (err) {
+    console.error('Report generation error:', err.message);
+    if (!res.headersSent) {
+      req.flash('error', 'Failed to generate report: ' + err.message);
+      res.redirect('/reports');
+    }
+  }
+});
+
+// -------------------------------------------------------
+// Generate Kendra Report PDF
+// -------------------------------------------------------
+function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId) {
+  if (!kendraId) {
+    doc.font('Helvetica-Bold')
+      .fontSize(14)
+      .text('Error: No Kendra selected for the report.', 50, 100);
+    return;
+  }
+
+  // Fetch kendra details
+  const kendra = db.prepare(
+    'SELECT * FROM kalika_kendras WHERE id = ?'
+  ).get(kendraId);
+
+  if (!kendra) {
+    doc.font('Helvetica-Bold')
+      .fontSize(14)
+      .text('Error: Kendra not found.', 50, 100);
+    return;
+  }
+
+  const startX = doc.page.margins.left;
+  let y = drawTrustHeader(doc, 'Kalika Kendra Monthly Report', month, year);
+
+  // --- Kendra Details ---
+  y = drawSectionHeading(doc, 'Kendra Details', y);
+  y = drawKeyValue(doc, 'Kendra Name', kendra.name, y);
+  y = drawKeyValue(doc, 'Location', kendra.gram + ', ' + kendra.taluka + ', ' + kendra.jilla, y);
+  y = drawKeyValue(doc, 'State', kendra.state, y);
+  y = drawKeyValue(doc, 'Teacher', kendra.teacher_name, y);
+  y = drawKeyValue(doc, 'Contact Number', kendra.teacher_contact || kendra.contact_number, y);
+  y = drawKeyValue(doc, 'Status', kendra.is_active ? 'Active' : 'Inactive', y);
+  y += 10;
+
+  // --- Student List with Performance ---
+  y = drawSectionHeading(doc, 'Student Performance', y);
+
+  const students = db.prepare(`
+    SELECT s.name, s.class, s.gender,
+           sp.test_score, sp.max_score, sp.grade,
+           sp.attendance_days, sp.total_days, sp.remarks
+    FROM students s
+    LEFT JOIN student_performance sp
+      ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
+    WHERE s.kendra_id = ? AND s.is_active = 1
+    ORDER BY s.name
+  `).all(month, year, kendraId);
+
+  if (students.length > 0) {
+    const headers = ['Student Name', 'Class', 'Score', 'Grade', 'Attendance', 'Remarks'];
+    const colWidths = [130, 50, 70, 50, 80, 115];
+
+    const rows = students.map(s => [
+      s.name,
+      s.class || '-',
+      s.test_score != null ? (s.test_score + '/' + s.max_score) : '-',
+      s.grade || '-',
+      s.attendance_days != null ? (s.attendance_days + '/' + s.total_days + ' days') : '-',
+      s.remarks || '-'
+    ]);
+
+    y = drawTable(doc, startX, y, headers, rows, colWidths);
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No student records found for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Attendance Summary ---
+  y = drawSectionHeading(doc, 'Attendance Summary', y);
+
+  const attendanceSummary = db.prepare(`
+    SELECT
+      COUNT(*) AS total_students,
+      COALESCE(AVG(sp.attendance_days), 0) AS avg_attendance,
+      COALESCE(MAX(sp.total_days), 0) AS total_days,
+      COALESCE(MIN(sp.attendance_days), 0) AS min_attendance,
+      COALESCE(MAX(sp.attendance_days), 0) AS max_attendance
+    FROM students s
+    LEFT JOIN student_performance sp
+      ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
+    WHERE s.kendra_id = ? AND s.is_active = 1 AND sp.id IS NOT NULL
+  `).get(month, year, kendraId);
+
+  if (attendanceSummary && attendanceSummary.total_students > 0) {
+    y = drawKeyValue(doc, 'Students Assessed', String(attendanceSummary.total_students), y);
+    y = drawKeyValue(doc, 'Working Days', String(attendanceSummary.total_days), y);
+    y = drawKeyValue(doc, 'Average Attendance', Math.round(attendanceSummary.avg_attendance) + ' days', y);
+    y = drawKeyValue(doc, 'Highest Attendance', attendanceSummary.max_attendance + ' days', y);
+    y = drawKeyValue(doc, 'Lowest Attendance', attendanceSummary.min_attendance + ' days', y);
+    if (attendanceSummary.total_days > 0) {
+      const avgPct = ((attendanceSummary.avg_attendance / attendanceSummary.total_days) * 100).toFixed(1);
+      y = drawKeyValue(doc, 'Average Attendance %', avgPct + '%', y);
+    }
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No attendance data available for this period.', startX, y);
+    y += 15;
+  }
+  y += 10;
+
+  // --- Monthly Expenses ---
+  y = drawSectionHeading(doc, 'Monthly Expenses', y);
+
+  const expenses = db.prepare(`
+    SELECT category, description, amount, date, receipt_number
+    FROM expenses
+    WHERE kendra_id = ? AND date >= ? AND date < ?
+    ORDER BY date
+  `).all(kendraId, monthStart, nextMonth);
+
+  if (expenses.length > 0) {
+    const expHeaders = ['Category', 'Description', 'Amount', 'Date', 'Receipt No.'];
+    const expColWidths = [80, 160, 80, 80, 95];
+
+    const expRows = expenses.map(e => [
+      e.category.charAt(0).toUpperCase() + e.category.slice(1),
+      e.description || '-',
+      formatCurrency(e.amount),
+      e.date,
+      e.receipt_number || '-'
+    ]);
+
+    y = drawTable(doc, startX, y, expHeaders, expRows, expColWidths);
+
+    const totalExpense = expenses.reduce((sum, e) => sum + e.amount, 0);
+    doc.font('Helvetica-Bold')
+      .fontSize(10)
+      .fillColor('#2c3e50')
+      .text('Total Expenses: ' + formatCurrency(totalExpense), startX, y);
+    y += 20;
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No expenses recorded for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Salary Payment Status ---
+  y = drawSectionHeading(doc, 'Salary Payment Status', y);
+
+  const salary = db.prepare(`
+    SELECT teacher_name, amount, payment_date, payment_mode, transaction_ref, status
+    FROM salary_payments
+    WHERE kendra_id = ? AND month = ? AND year = ?
+  `).all(month, year, kendraId);
+
+  if (salary.length > 0) {
+    const salHeaders = ['Teacher', 'Amount', 'Date', 'Mode', 'Reference', 'Status'];
+    const salColWidths = [110, 75, 80, 55, 100, 75];
+
+    const salRows = salary.map(s => [
+      s.teacher_name,
+      formatCurrency(s.amount),
+      s.payment_date || 'Pending',
+      s.payment_mode ? s.payment_mode.toUpperCase() : '-',
+      s.transaction_ref || '-',
+      s.status.charAt(0).toUpperCase() + s.status.slice(1)
+    ]);
+
+    y = drawTable(doc, startX, y, salHeaders, salRows, salColWidths);
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No salary payment records for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Photo Count ---
+  y = drawSectionHeading(doc, 'Photo Records', y);
+
+  const photoCount = db.prepare(`
+    SELECT COUNT(*) AS count FROM kendra_photos
+    WHERE kendra_id = ? AND photo_date >= ? AND photo_date < ?
+  `).get(kendraId, monthStart, nextMonth);
+
+  y = drawKeyValue(doc, 'Photos Uploaded This Month', String(photoCount ? photoCount.count : 0), y);
+
+  // Footer
+  y += 20;
+  drawHorizontalLine(doc, y, startX, startX + 495);
+  doc.font('Helvetica')
+    .fontSize(7)
+    .fillColor('#999999')
+    .text('This is a system-generated report from SRI MOURYA RURAL EDUCATION TRUST - Kalika Kendra Management System.',
+      startX, y + 5, { width: 495, align: 'center' });
+}
+
+// -------------------------------------------------------
+// Generate Trust Overview Report PDF
+// -------------------------------------------------------
+function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
+  const startX = doc.page.margins.left;
+  let y = drawTrustHeader(doc, 'Trust Monthly Overview Report', month, year);
+
+  // --- Trust Summary ---
+  y = drawSectionHeading(doc, 'Trust Summary', y);
+
+  const activeKendras = db.prepare(
+    'SELECT COUNT(*) AS count FROM kalika_kendras WHERE is_active = 1'
+  ).get().count;
+
+  const totalStudents = db.prepare(
+    'SELECT COUNT(*) AS count FROM students WHERE is_active = 1'
+  ).get().count;
+
+  const totalTeachers = db.prepare(
+    "SELECT COUNT(DISTINCT teacher_name) AS count FROM kalika_kendras WHERE is_active = 1 AND teacher_name IS NOT NULL AND teacher_name != ''"
+  ).get().count;
+
+  y = drawKeyValue(doc, 'Active Kalika Kendras', String(activeKendras), y);
+  y = drawKeyValue(doc, 'Total Active Students', String(totalStudents), y);
+  y = drawKeyValue(doc, 'Total Teachers', String(totalTeachers), y);
+  y += 10;
+
+  // --- Kendra-wise Summary ---
+  y = drawSectionHeading(doc, 'Kendra-wise Summary', y);
+
+  const kendraSummary = db.prepare(`
+    SELECT
+      k.id,
+      k.name,
+      k.gram,
+      k.teacher_name,
+      COUNT(DISTINCT s.id) AS student_count,
+      COALESCE(ROUND(AVG(sp.test_score), 1), 0) AS avg_score,
+      COALESCE(ROUND(AVG(CASE WHEN sp.total_days > 0
+        THEN (CAST(sp.attendance_days AS REAL) / sp.total_days) * 100
+        ELSE 0 END), 1), 0) AS avg_attendance_pct
+    FROM kalika_kendras k
+    LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
+    LEFT JOIN student_performance sp
+      ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
+    WHERE k.is_active = 1
+    GROUP BY k.id
+    ORDER BY k.name
+  `).all(month, year);
+
+  if (kendraSummary.length > 0) {
+    const headers = ['Kendra Name', 'Village', 'Teacher', 'Students', 'Avg Score', 'Attendance %'];
+    const colWidths = [120, 80, 100, 60, 65, 70];
+
+    const rows = kendraSummary.map(k => [
+      k.name,
+      k.gram,
+      k.teacher_name || '-',
+      String(k.student_count),
+      k.avg_score > 0 ? String(k.avg_score) : '-',
+      k.avg_attendance_pct > 0 ? (k.avg_attendance_pct + '%') : '-'
+    ]);
+
+    y = drawTable(doc, startX, y, headers, rows, colWidths);
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No active kendras found.', startX, y);
+    y += 20;
+  }
+
+  // --- Meeting Summary ---
+  y = drawSectionHeading(doc, 'Meetings This Month', y);
+
+  const meetings = db.prepare(`
+    SELECT title, meeting_date, venue, summary
+    FROM meetings
+    WHERE meeting_date >= ? AND meeting_date < ?
+    ORDER BY meeting_date
+  `).all(monthStart, nextMonth);
+
+  if (meetings.length > 0) {
+    meetings.forEach((meeting, index) => {
+      if (y + 60 > doc.page.height - 60) {
+        doc.addPage();
+        y = 50;
+      }
+
+      doc.font('Helvetica-Bold')
+        .fontSize(9)
+        .fillColor('#2c3e50')
+        .text((index + 1) + '. ' + meeting.title, startX, y);
+      y += 14;
+
+      y = drawKeyValue(doc, '   Date', meeting.meeting_date, y);
+      y = drawKeyValue(doc, '   Venue', meeting.venue || 'Not specified', y);
+
+      if (meeting.summary) {
+        doc.font('Helvetica')
+          .fontSize(8)
+          .fillColor('#555555')
+          .text('   Summary: ' + meeting.summary, startX, y, { width: 480 });
+        y = doc.y + 10;
+      }
+      y += 5;
+    });
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No meetings recorded for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Overall Expense Summary ---
+  y = drawSectionHeading(doc, 'Overall Expense Summary', y);
+
+  const expenseSummary = db.prepare(`
+    SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+    FROM expenses
+    WHERE date >= ? AND date < ?
+    GROUP BY category
+    ORDER BY total DESC
+  `).all(monthStart, nextMonth);
+
+  if (expenseSummary.length > 0) {
+    const expHeaders = ['Category', 'Number of Transactions', 'Total Amount'];
+    const expColWidths = [170, 160, 165];
+
+    const expRows = expenseSummary.map(e => [
+      e.category.charAt(0).toUpperCase() + e.category.slice(1),
+      String(e.count),
+      formatCurrency(e.total)
+    ]);
+
+    y = drawTable(doc, startX, y, expHeaders, expRows, expColWidths);
+
+    const grandTotal = expenseSummary.reduce((sum, e) => sum + e.total, 0);
+    doc.font('Helvetica-Bold')
+      .fontSize(11)
+      .fillColor('#1a5276')
+      .text('Grand Total: ' + formatCurrency(grandTotal), startX, y);
+    y += 25;
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No expenses recorded for this period.', startX, y);
+    y += 20;
+  }
+
+  // Footer
+  drawHorizontalLine(doc, y, startX, startX + 495);
+  doc.font('Helvetica')
+    .fontSize(7)
+    .fillColor('#999999')
+    .text('This is a system-generated report from SRI MOURYA RURAL EDUCATION TRUST - Kalika Kendra Management System.',
+      startX, y + 5, { width: 495, align: 'center' });
+}
+
+// -------------------------------------------------------
+// Generate Expense Report PDF
+// -------------------------------------------------------
+function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
+  const startX = doc.page.margins.left;
+  let y = drawTrustHeader(doc, 'Detailed Expense Report', month, year);
+
+  // --- Expense Breakdown by Category ---
+  y = drawSectionHeading(doc, 'Expense Breakdown by Category', y);
+
+  const categoryBreakdown = db.prepare(`
+    SELECT category,
+           COUNT(*) AS count,
+           COALESCE(SUM(amount), 0) AS total,
+           COALESCE(MIN(amount), 0) AS min_amount,
+           COALESCE(MAX(amount), 0) AS max_amount,
+           COALESCE(AVG(amount), 0) AS avg_amount
+    FROM expenses
+    WHERE date >= ? AND date < ?
+    GROUP BY category
+    ORDER BY total DESC
+  `).all(monthStart, nextMonth);
+
+  if (categoryBreakdown.length > 0) {
+    const catHeaders = ['Category', 'Transactions', 'Total', 'Min', 'Max', 'Average'];
+    const catColWidths = [90, 80, 85, 75, 75, 90];
+
+    const catRows = categoryBreakdown.map(c => [
+      c.category.charAt(0).toUpperCase() + c.category.slice(1),
+      String(c.count),
+      formatCurrency(c.total),
+      formatCurrency(c.min_amount),
+      formatCurrency(c.max_amount),
+      formatCurrency(c.avg_amount)
+    ]);
+
+    y = drawTable(doc, startX, y, catHeaders, catRows, catColWidths);
+
+    const totalExpenditure = categoryBreakdown.reduce((sum, c) => sum + c.total, 0);
+    doc.font('Helvetica-Bold')
+      .fontSize(10)
+      .fillColor('#2c3e50')
+      .text('Total Expenditure: ' + formatCurrency(totalExpenditure), startX, y);
+    y += 25;
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No expenses recorded for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Kendra-wise Expense Table ---
+  y = drawSectionHeading(doc, 'Kendra-wise Expenses', y);
+
+  const kendraExpenses = db.prepare(`
+    SELECT
+      COALESCE(k.name, 'Trust / General') AS kendra_name,
+      e.category,
+      COALESCE(SUM(e.amount), 0) AS total
+    FROM expenses e
+    LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
+    WHERE e.date >= ? AND e.date < ?
+    GROUP BY e.kendra_id, e.category
+    ORDER BY kendra_name, e.category
+  `).all(monthStart, nextMonth);
+
+  if (kendraExpenses.length > 0) {
+    const kHeaders = ['Kendra', 'Category', 'Amount'];
+    const kColWidths = [200, 145, 150];
+
+    const kRows = kendraExpenses.map(k => [
+      k.kendra_name,
+      k.category.charAt(0).toUpperCase() + k.category.slice(1),
+      formatCurrency(k.total)
+    ]);
+
+    y = drawTable(doc, startX, y, kHeaders, kRows, kColWidths);
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No kendra-wise expense data for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Salary Payment Summary ---
+  y = drawSectionHeading(doc, 'Salary Payment Summary', y);
+
+  const salaryPayments = db.prepare(`
+    SELECT
+      sp.teacher_name,
+      k.name AS kendra_name,
+      sp.amount,
+      sp.payment_date,
+      sp.payment_mode,
+      sp.transaction_ref,
+      sp.status
+    FROM salary_payments sp
+    LEFT JOIN kalika_kendras k ON sp.kendra_id = k.id
+    WHERE sp.month = ? AND sp.year = ?
+    ORDER BY k.name, sp.teacher_name
+  `).all(month, year);
+
+  if (salaryPayments.length > 0) {
+    const salHeaders = ['Teacher', 'Kendra', 'Amount', 'Mode', 'Reference', 'Status'];
+    const salColWidths = [100, 100, 75, 50, 95, 75];
+
+    const salRows = salaryPayments.map(s => [
+      s.teacher_name,
+      s.kendra_name || '-',
+      formatCurrency(s.amount),
+      s.payment_mode ? s.payment_mode.toUpperCase() : '-',
+      s.transaction_ref || '-',
+      s.status.charAt(0).toUpperCase() + s.status.slice(1)
+    ]);
+
+    y = drawTable(doc, startX, y, salHeaders, salRows, salColWidths);
+
+    // Salary status summary
+    const paidCount = salaryPayments.filter(s => s.status === 'paid').length;
+    const pendingCount = salaryPayments.filter(s => s.status === 'pending').length;
+    const partialCount = salaryPayments.filter(s => s.status === 'partial').length;
+    const totalSalary = salaryPayments.reduce((sum, s) => sum + s.amount, 0);
+    const paidAmount = salaryPayments
+      .filter(s => s.status === 'paid')
+      .reduce((sum, s) => sum + s.amount, 0);
+
+    y += 5;
+    y = drawKeyValue(doc, 'Paid', paidCount + ' teacher(s) - ' + formatCurrency(paidAmount), y);
+    y = drawKeyValue(doc, 'Pending', String(pendingCount) + ' teacher(s)', y);
+    if (partialCount > 0) {
+      y = drawKeyValue(doc, 'Partial', String(partialCount) + ' teacher(s)', y);
+    }
+    y = drawKeyValue(doc, 'Total Salary Outflow', formatCurrency(totalSalary), y);
+    y += 10;
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No salary payment records for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Voucher Reference Numbers ---
+  y = drawSectionHeading(doc, 'Voucher / Receipt References', y);
+
+  const vouchers = db.prepare(`
+    SELECT
+      e.receipt_number,
+      e.category,
+      e.description,
+      e.amount,
+      e.date,
+      COALESCE(k.name, 'Trust / General') AS kendra_name
+    FROM expenses e
+    LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
+    WHERE e.date >= ? AND e.date < ? AND e.receipt_number IS NOT NULL AND e.receipt_number != ''
+    ORDER BY e.date
+  `).all(monthStart, nextMonth);
+
+  if (vouchers.length > 0) {
+    const vHeaders = ['Receipt No.', 'Kendra', 'Category', 'Description', 'Amount'];
+    const vColWidths = [90, 110, 75, 130, 90];
+
+    const vRows = vouchers.map(v => [
+      v.receipt_number,
+      v.kendra_name,
+      v.category.charAt(0).toUpperCase() + v.category.slice(1),
+      v.description || '-',
+      formatCurrency(v.amount)
+    ]);
+
+    y = drawTable(doc, startX, y, vHeaders, vRows, vColWidths);
+  } else {
+    doc.font('Helvetica')
+      .fontSize(9)
+      .fillColor('#666666')
+      .text('No voucher references available for this period.', startX, y);
+    y += 20;
+  }
+
+  // --- Total Expenditure Summary ---
+  y += 10;
+  if (y + 40 > doc.page.height - 60) {
+    doc.addPage();
+    y = 50;
+  }
+
+  const totalAll = db.prepare(`
+    SELECT COALESCE(SUM(amount), 0) AS total FROM expenses
+    WHERE date >= ? AND date < ?
+  `).get(monthStart, nextMonth);
+
+  const totalSalaries = db.prepare(`
+    SELECT COALESCE(SUM(amount), 0) AS total FROM salary_payments
+    WHERE month = ? AND year = ?
+  `).get(month, year);
+
+  drawHorizontalLine(doc, y, startX, startX + 495);
+  y += 8;
+
+  doc.font('Helvetica-Bold')
+    .fontSize(11)
+    .fillColor('#1a5276');
+
+  doc.text('Total Expense Transactions: ' + formatCurrency(totalAll.total), startX, y);
+  y += 18;
+  doc.text('Total Salary Payments: ' + formatCurrency(totalSalaries.total), startX, y);
+  y += 18;
+  doc.fontSize(12)
+    .text('Combined Total Expenditure: ' + formatCurrency(totalAll.total + totalSalaries.total), startX, y);
+  y += 25;
+
+  // Footer
+  drawHorizontalLine(doc, y, startX, startX + 495);
+  doc.font('Helvetica')
+    .fontSize(7)
+    .fillColor('#999999')
+    .text('This is a system-generated report from SRI MOURYA RURAL EDUCATION TRUST - Kalika Kendra Management System.',
+      startX, y + 5, { width: 495, align: 'center' });
+}
+
+// -------------------------------------------------------
+// 3. GET /monthly-data - Return monthly data as JSON
+// -------------------------------------------------------
+router.get('/monthly-data', (req, res) => {
+  try {
+    const { month, year } = req.query;
+
+    if (!month || !year) {
+      return res.status(400).json({ error: 'Month and year are required' });
+    }
+
+    const monthNum = parseInt(month, 10);
+    const yearNum = parseInt(year, 10);
+
+    const monthPadded = String(monthNum).padStart(2, '0');
+    const monthStart = yearNum + '-' + monthPadded + '-01';
+    const nextMonth = monthNum === 12
+      ? (yearNum + 1) + '-01-01'
+      : yearNum + '-' + String(monthNum + 1).padStart(2, '0') + '-01';
+
+    // Expenses by category
+    const expenses_by_category = db.prepare(`
+      SELECT category, COALESCE(SUM(amount), 0) AS total
+      FROM expenses
+      WHERE date >= ? AND date < ?
+      GROUP BY category
+      ORDER BY total DESC
+    `).all(monthStart, nextMonth);
+
+    // Kendra performance
+    const kendra_performance = db.prepare(`
+      SELECT
+        k.name AS kendra_name,
+        COALESCE(ROUND(AVG(sp.test_score), 1), 0) AS avg_score,
+        COUNT(DISTINCT s.id) AS student_count
+      FROM kalika_kendras k
+      LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
+      LEFT JOIN student_performance sp
+        ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
+      WHERE k.is_active = 1
+      GROUP BY k.id
+      ORDER BY k.name
+    `).all(monthNum, yearNum);
+
+    // Salary status
+    const salaryData = db.prepare(`
+      SELECT status, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+      FROM salary_payments
+      WHERE month = ? AND year = ?
+      GROUP BY status
+    `).all(monthNum, yearNum);
+
+    const salary_status = { paid: 0, pending: 0, total: 0 };
+    salaryData.forEach(row => {
+      if (row.status === 'paid') {
+        salary_status.paid = row.total;
+      } else if (row.status === 'pending') {
+        salary_status.pending = row.total;
+      }
+      salary_status.total += row.total;
+    });
+
+    res.json({
+      expenses_by_category: expenses_by_category,
+      kendra_performance: kendra_performance,
+      salary_status: salary_status
+    });
+  } catch (err) {
+    console.error('Monthly data error:', err.message);
+    res.status(500).json({ error: 'Failed to fetch monthly data' });
+  }
+});
+
+// -------------------------------------------------------
+// 4. GET /history - Previously generated report info
+// -------------------------------------------------------
+router.get('/history', (req, res) => {
+  try {
+    const reports = db.prepare(`
+      SELECT
+        mr.id,
+        mr.month,
+        mr.year,
+        mr.report_type,
+        mr.generated_by,
+        mr.created_at,
+        k.name AS kendra_name
+      FROM monthly_reports mr
+      LEFT JOIN kalika_kendras k ON mr.kendra_id = k.id
+      ORDER BY mr.created_at DESC
+      LIMIT 100
+    `).all();
+
+    // Enhance reports with month names
+    const enhancedReports = reports.map(r => ({
+      ...r,
+      month_name: MONTH_NAMES[r.month] || r.month,
+      report_type_display: r.report_type === 'trust'
+        ? 'Trust Overview'
+        : r.report_type === 'kendra'
+          ? 'Kendra Report'
+          : r.report_type === 'expense'
+            ? 'Expense Report'
+            : r.report_type
+    }));
+
+    // Available months with data
+    const availableMonths = db.prepare(`
+      SELECT DISTINCT month, year
+      FROM monthly_reports
+      ORDER BY year DESC, month DESC
+    `).all();
+
+    const monthsWithData = availableMonths.map(m => ({
+      month: m.month,
+      year: m.year,
+      label: MONTH_NAMES[m.month] + ' ' + m.year
+    }));
+
+    res.render('reports/history', {
+      history: enhancedReports,
+      reports: enhancedReports,
+      monthsWithData: monthsWithData,
+      title: 'Report History'
+    });
+  } catch (err) {
+    console.error('Report history error:', err.message);
+    req.flash('error', 'Could not load report history');
+    res.redirect('/reports');
+  }
+});
+
+module.exports = router;
