@@ -77,6 +77,11 @@
                     </a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link <%= (typeof activePage === 'string' && activePage.includes('/coordinator')) ? 'active fw-semibold' : '' %>" href="/coordinators">
+                        <i class="fas fa-user-tie me-1"></i> Coordinators
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link <%= activePage === 'reports' || (typeof activePage === 'string' && activePage.includes('/report')) ? 'active fw-semibold' : '' %>" href="/reports">
                         <i class="fas fa-chart-bar me-1"></i> Reports
                     </a>

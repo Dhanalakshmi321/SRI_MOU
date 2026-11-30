@@ -1,0 +1,177 @@
+<%- include('../partials/header') %>
+
+<div class="page-header">
+  <h2><i class="fas fa-money-bill-wave me-2" style="color:var(--primary)"></i>Coordinator Salaries</h2>
+  <a href="/coordinators" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Back to Coordinators</a>
+</div>
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card stat-card green shadow-sm">
+      <div class="card-body text-center">
+        <div class="stat-label">Total Paid</div>
+        <div class="stat-value text-success">₹<%= summary.totalPaid.toLocaleString('en-IN') %></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card stat-card orange shadow-sm">
+      <div class="card-body text-center">
+        <div class="stat-label">Total Pending</div>
+        <div class="stat-value text-warning">₹<%= summary.totalPending.toLocaleString('en-IN') %></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card stat-card blue shadow-sm">
+      <div class="card-body text-center">
+        <div class="stat-label">Total Amount</div>
+        <div class="stat-value text-primary">₹<%= summary.totalAmount.toLocaleString('en-IN') %></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Month/Year Filter -->
+<div class="card shadow-sm mb-4">
+  <div class="card-body">
+    <form method="GET" action="/coordinators/salary" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label">Month</label>
+        <select name="month" class="form-select">
+          <% const mNames = ['January','February','March','April','May','June','July','August','September','October','November','December']; %>
+          <% for (let i=1; i<=12; i++) { %>
+            <option value="<%= i %>" <%= filters.month === i ? 'selected' : '' %>><%= mNames[i-1] %></option>
+          <% } %>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label">Year</label>
+        <select name="year" class="form-select">
+          <% for (let y = new Date().getFullYear(); y >= new Date().getFullYear()-2; y--) { %>
+            <option value="<%= y %>" <%= filters.year === y ? 'selected' : '' %>><%= y %></option>
+          <% } %>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button class="btn btn-primary w-100"><i class="fas fa-search me-1"></i> View</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Salary Records -->
+<div class="card shadow-sm mb-4">
+  <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+    <h5 class="mb-0">Salary Records</h5>
+  </div>
+  <div class="card-body p-0">
+    <% if (salaries && salaries.length > 0) { %>
+      <div class="table-responsive">
+        <table class="table table-hover mb-0">
+          <thead class="table-dark">
+            <tr>
+              <th>Name</th>
+              <th>Role</th>
+              <th>Taluka/District</th>
+              <th>Amount (₹)</th>
+              <th>Status</th>
+              <th>Signature</th>
+              <% if (user && user.role === 'admin') { %><th>Action</th><% } %>
+            </tr>
+          </thead>
+          <tbody>
+            <% salaries.forEach(function(s) { %>
+              <tr>
+                <td class="fw-bold"><%= s.name %></td>
+                <td><span class="badge <%= s.role === 'jilla_sayojak' ? 'bg-dark' : 'bg-success' %>"><%= s.role === 'jilla_sayojak' ? 'Jilla Sayojak' : 'Taluka Sayojak' %></span></td>
+                <td><%= s.role === 'jilla_sayojak' ? s.jilla : s.taluka %></td>
+                <td>₹<%= Number(s.amount).toLocaleString('en-IN') %></td>
+                <td>
+                  <% if (s.status === 'paid') { %><span class="badge bg-success">Paid</span>
+                  <% } else if (s.status === 'partial') { %><span class="badge bg-warning text-dark">Partial</span>
+                  <% } else { %><span class="badge bg-danger">Pending</span><% } %>
+                </td>
+                <td>
+                  <% if (s.signature_received) { %><span class="text-success"><i class="fas fa-check-circle"></i></span>
+                  <% } else { %><span class="text-danger"><i class="fas fa-times-circle"></i></span><% } %>
+                </td>
+                <% if (user && user.role === 'admin') { %>
+                  <td>
+                    <form method="POST" action="/coordinators/salary/<%= s.id %>/update-status" class="d-inline">
+                      <% if (s.status !== 'paid') { %>
+                        <input type="hidden" name="status" value="paid">
+                        <input type="hidden" name="signature_received" value="1">
+                        <button class="btn btn-sm btn-success"><i class="fas fa-check"></i> Pay</button>
+                      <% } else { %>
+                        <span class="text-muted">✅ Done</span>
+                      <% } %>
+                    </form>
+                  </td>
+                <% } %>
+              </tr>
+            <% }); %>
+          </tbody>
+        </table>
+      </div>
+    <% } else { %>
+      <div class="text-center py-4 text-muted">
+        <i class="fas fa-money-bill fa-2x mb-2"></i>
+        <p class="mb-0">No salary records for this period.</p>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<!-- Add Salary Form (Admin Only) -->
+<% if (user && user.role === 'admin') { %>
+  <div class="card shadow-sm mb-4">
+    <div class="card-header" style="background:var(--primary);color:white">
+      <h5 class="mb-0"><i class="fas fa-plus me-2"></i>Add Coordinator Salary</h5>
+    </div>
+    <div class="card-body">
+      <form method="POST" action="/coordinators/salary/add">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label">Coordinator *</label>
+            <select name="coordinator_id" class="form-select" required>
+              <option value="">Select...</option>
+              <% coordinators.forEach(function(c) { %>
+                <option value="<%= c.id %>"><%= c.name %> (<%= c.role === 'jilla_sayojak' ? 'Jilla' : c.taluka %>)</option>
+              <% }); %>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Month</label>
+            <select name="month" class="form-select">
+              <% for (let i=1; i<=12; i++) { %>
+                <option value="<%= i %>" <%= filters.month === i ? 'selected' : '' %>><%= mNames[i-1] %></option>
+              <% } %>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Year</label>
+            <input type="number" name="year" class="form-control" value="<%= filters.year %>">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Amount (₹)</label>
+            <input type="number" name="amount" class="form-control" step="0.01" required>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Status</label>
+            <select name="status" class="form-select">
+              <option value="pending">Pending</option>
+              <option value="paid">Paid</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <button class="btn btn-primary"><i class="fas fa-save me-1"></i> Add Salary Record</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+<% } %>
+
+<%- include('../partials/footer') %>

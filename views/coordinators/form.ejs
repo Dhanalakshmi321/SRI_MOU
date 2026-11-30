@@ -1,0 +1,63 @@
+<%- include('../partials/header') %>
+
+<div class="page-header">
+  <h2><%= mode === 'edit' ? 'Edit' : 'Add' %> Coordinator</h2>
+  <a href="/coordinators" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Back</a>
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-body">
+    <form method="POST" action="<%= mode === 'edit' ? '/coordinators/' + coordinator.id + '/edit' : '/coordinators/add' %>">
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label fw-bold">Full Name *</label>
+          <input type="text" name="name" class="form-control" required value="<%= mode === 'edit' && coordinator ? coordinator.name : '' %>">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">Role *</label>
+          <select name="role" class="form-select" required id="roleSelect">
+            <option value="">Select Role...</option>
+            <option value="taluka_sayojak" <%= mode === 'edit' && coordinator && coordinator.role === 'taluka_sayojak' ? 'selected' : '' %>>Taluka Sayojak (Taluk Coordinator)</option>
+            <option value="jilla_sayojak" <%= mode === 'edit' && coordinator && coordinator.role === 'jilla_sayojak' ? 'selected' : '' %>>Jilla Sayojak (District Coordinator)</option>
+          </select>
+        </div>
+        <div class="col-md-6" id="talukaField">
+          <label class="form-label fw-bold">Taluka</label>
+          <select name="taluka" class="form-select">
+            <option value="">Select Taluka...</option>
+            <% if (typeof talukas !== 'undefined') { talukas.forEach(function(t) { %>
+              <option value="<%= t.taluka %>" <%= mode === 'edit' && coordinator && coordinator.taluka === t.taluka ? 'selected' : '' %>><%= t.taluka %></option>
+            <% }); } %>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">Jilla (District)</label>
+          <input type="text" name="jilla" class="form-control" value="<%= mode === 'edit' && coordinator ? coordinator.jilla : 'Yadgir' %>">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">Contact Number</label>
+          <input type="tel" name="contact_number" class="form-control" value="<%= mode === 'edit' && coordinator ? coordinator.contact_number : '' %>">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">UPI Number</label>
+          <input type="text" name="upi_number" class="form-control" placeholder="name@upi" value="<%= mode === 'edit' && coordinator ? coordinator.upi_number : '' %>">
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> <%= mode === 'edit' ? 'Update' : 'Add' %> Coordinator</button>
+          <a href="/coordinators" class="btn btn-outline-secondary ms-2">Cancel</a>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  document.getElementById('roleSelect').addEventListener('change', function() {
+    document.getElementById('talukaField').style.display = this.value === 'taluka_sayojak' ? 'block' : 'none';
+  });
+  if (document.getElementById('roleSelect').value === 'jilla_sayojak') {
+    document.getElementById('talukaField').style.display = 'none';
+  }
+</script>
+
+<%- include('../partials/footer') %>

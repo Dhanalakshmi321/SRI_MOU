@@ -200,7 +200,7 @@
                                             <span class="fw-semibold"><%= kendra.name %></span>
                                         </td>
                                         <td class="text-muted">
-                                            <i class="fas fa-map-marker-alt me-1 small"></i> <%= kendra.location %>
+                                            <i class="fas fa-map-marker-alt me-1 small"></i> <%= kendra.gram %>, <%= kendra.taluka %>
                                         </td>
                                         <td class="text-center">
                                             <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2">
@@ -279,6 +279,78 @@
         </div>
     </div>
 </div>
+
+<!-- Salary Payment Management (Admin) -->
+<% if (typeof salaryPayments !== 'undefined' && salaryPayments && salaryPayments.length > 0) { %>
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white border-bottom py-3 d-flex align-items-center justify-content-between">
+                <h5 class="mb-0 fw-semibold">
+                    <i class="fas fa-money-bill-wave me-2 text-warning"></i> Salary Payment Status
+                    <span class="badge bg-danger ms-2"><%= typeof pendingSalaries !== 'undefined' ? pendingSalaries : 0 %> Pending</span>
+                </h5>
+                <a href="/finance/salary" class="btn btn-sm btn-outline-primary"><i class="fas fa-eye me-1"></i> View All</a>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="ps-3">Kendra</th>
+                                <th>Teacher</th>
+                                <th>Taluka</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                                <th>Signature</th>
+                                <% if (user && user.role === 'admin') { %><th>Action</th><% } %>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% salaryPayments.forEach(function(sp) { %>
+                                <tr class="<%= sp.status === 'pending' ? 'table-warning' : '' %>">
+                                    <td class="ps-3 fw-semibold"><%= sp.kendra_name %></td>
+                                    <td><%= sp.teacher_name %></td>
+                                    <td><span class="badge bg-secondary"><%= sp.taluka %></span></td>
+                                    <td class="fw-bold">₹<%= Number(sp.amount).toLocaleString('en-IN') %></td>
+                                    <td>
+                                        <% if (sp.status === 'paid') { %>
+                                            <span class="badge bg-success"><i class="fas fa-check me-1"></i>Paid</span>
+                                        <% } else if (sp.status === 'partial') { %>
+                                            <span class="badge bg-warning text-dark">Partial</span>
+                                        <% } else { %>
+                                            <span class="badge bg-danger">Pending</span>
+                                        <% } %>
+                                    </td>
+                                    <td>
+                                        <% if (sp.signature_received) { %>
+                                            <span class="text-success"><i class="fas fa-check-circle fa-lg"></i></span>
+                                        <% } else { %>
+                                            <span class="text-danger"><i class="fas fa-times-circle fa-lg"></i></span>
+                                        <% } %>
+                                    </td>
+                                    <% if (user && user.role === 'admin') { %>
+                                        <td>
+                                            <form method="POST" action="/finance/salary/<%= sp.id %>/update-status" class="d-inline">
+                                                <select name="status" class="form-select form-select-sm d-inline-block" style="width:100px" onchange="this.form.submit()">
+                                                    <option value="pending" <%= sp.status === 'pending' ? 'selected' : '' %>>Pending</option>
+                                                    <option value="paid" <%= sp.status === 'paid' ? 'selected' : '' %>>Paid</option>
+                                                    <option value="partial" <%= sp.status === 'partial' ? 'selected' : '' %>>Partial</option>
+                                                </select>
+                                                <input type="hidden" name="signature_received" value="<%= sp.status === 'paid' ? 1 : 0 %>">
+                                            </form>
+                                        </td>
+                                    <% } %>
+                                </tr>
+                            <% }); %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<% } %>
 
 <!-- Chart.js Script for Expense Breakdown -->
 <script>

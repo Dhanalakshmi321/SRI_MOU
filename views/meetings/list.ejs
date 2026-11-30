@@ -36,8 +36,8 @@
                   <a href="/meetings/<%= m.id %>" class="fw-bold text-decoration-none"><%= m.title %></a>
                 </td>
                 <td>
-                  <% if (m.date) { %>
-                    <%= new Date(m.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %>
+                  <% if (m.meeting_date) { %>
+                    <%= new Date(m.meeting_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %>
                   <% } else { %>
                     -
                   <% } %>
@@ -57,12 +57,16 @@
                   <% } %>
                 </td>
                 <td class="text-end">
-                  <a href="/meetings/<%= m.id %>" class="btn btn-sm btn-outline-primary" title="View">
-                    <i class="bi bi-eye"></i>
+                  <a href="/meetings/<%= m.id %>" class="btn btn-sm btn-outline-primary" title="View & Upload Photos">
+                    <i class="fas fa-eye me-1"></i> View
+                  </a>
+                  <a href="/meetings/<%= m.id %>#uploadPhotosForm" class="btn btn-sm btn-outline-success ms-1" title="Upload Photos"
+                     onclick="setTimeout(function(){var el=document.getElementById('uploadPhotosForm');if(el)new bootstrap.Collapse(el,{show:true})},500)">
+                    <i class="fas fa-camera me-1"></i> Photos
                   </a>
                   <% if (user && user.role === 'admin') { %>
                     <a href="/meetings/<%= m.id %>/edit" class="btn btn-sm btn-outline-secondary ms-1" title="Edit">
-                      <i class="bi bi-pencil"></i>
+                      <i class="fas fa-pencil-alt"></i>
                     </a>
                   <% } %>
                 </td>
@@ -83,8 +87,8 @@
             </div>
             <p class="text-muted mb-1 small">
               <i class="bi bi-calendar me-1"></i>
-              <% if (m.date) { %>
-                <%= new Date(m.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %>
+              <% if (m.meeting_date) { %>
+                <%= new Date(m.meeting_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) %>
               <% } else { %>
                 -
               <% } %>

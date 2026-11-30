@@ -50,6 +50,7 @@ app.use('/finance', require('./routes/finance'));
 app.use('/meetings', require('./routes/meetings'));
 app.use('/photos', require('./routes/photos'));
 app.use('/reports', require('./routes/reports'));
+app.use('/coordinators', require('./routes/coordinators'));
 
 // Root redirect
 app.get('/', (req, res) => {
