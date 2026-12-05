@@ -74,7 +74,7 @@ app.use('/teacher-logins', require('./routes/teacher-logins'));
 
 // Root redirect
 app.get('/', (req, res) => {
-  res.redirect('/dashboard');
+  res.redirect('/auth/login');
 });
 
 // Error handler middleware
