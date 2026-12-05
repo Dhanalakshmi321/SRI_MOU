@@ -11,6 +11,7 @@ Place the project on **Render** (free web service), with the code in a **GitHub*
 3. On render.com, sign in with GitHub, choose **New > Web Service**, and select the repo.
    - Build command: `npm install`
    - Start command: `npm start`
+   - The project pins Node.js 22 because its native SQLite dependency does not build with Node.js 26.
 4. In Render's **Environment** tab, add `SESSION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and the Supabase URL and key.
 5. Deploy. Render gives you the public link.
 6. Optional: add a free custom domain in Render's settings.
@@ -44,4 +45,4 @@ fuser -k -9 3000/tcp
 
 npm install
 
-nmp start
+npm start
