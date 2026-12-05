@@ -26,6 +26,12 @@
         <a href="/kendra/<%= kendra.id %>/edit" class="btn btn-sm btn-outline-primary">
           <i class="bi bi-pencil me-1"></i> Edit
         </a>
+        <form method="POST" action="/kendra/<%= kendra.id %>/delete" class="d-inline"
+              onsubmit="return confirm('Permanently delete this Kendra? Linked student, performance, salary, attendance, and photo records will be deleted. Some financial/report records may remain without a Kendra link. This cannot be undone.');">
+          <button type="submit" class="btn btn-sm btn-outline-danger">
+            <i class="bi bi-trash me-1"></i> Delete
+          </button>
+        </form>
       </div>
     <% } %>
   </div>

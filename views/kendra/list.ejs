@@ -112,6 +112,12 @@
                     <a href="/kendra/<%= k.id %>/edit" class="btn btn-sm btn-outline-secondary" title="Edit">
                       <i class="bi bi-pencil"></i>
                     </a>
+                    <form method="POST" action="/kendra/<%= k.id %>/delete" class="d-inline"
+                          onsubmit="return confirm('Permanently delete this Kendra? Linked student, performance, salary, attendance, and photo records will be deleted. Some financial/report records may remain without a Kendra link. This cannot be undone.');">
+                      <button type="submit" class="btn btn-sm btn-outline-danger ms-1" title="Delete">
+                        <i class="bi bi-trash"></i>
+                      </button>
+                    </form>
                   <% } %>
                 </td>
               </tr>
@@ -153,6 +159,10 @@
                 <a href="/kendra/<%= k.id %>" class="btn btn-sm btn-outline-primary me-1">View</a>
                 <% if (user && user.role === 'admin') { %>
                   <a href="/kendra/<%= k.id %>/edit" class="btn btn-sm btn-outline-secondary">Edit</a>
+                  <form method="POST" action="/kendra/<%= k.id %>/delete" class="d-inline"
+                        onsubmit="return confirm('Permanently delete this Kendra? Linked student, performance, salary, attendance, and photo records will be deleted. Some financial/report records may remain without a Kendra link. This cannot be undone.');">
+                    <button type="submit" class="btn btn-sm btn-outline-danger ms-1">Delete</button>
+                  </form>
                 <% } %>
               </div>
             </div>

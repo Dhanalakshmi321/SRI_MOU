@@ -429,6 +429,66 @@ router.post('/:id/toggle-active', ensureAdmin, async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
+// POST /:id/delete — Permanently delete a kendra and its linked records (admin only)
+// ---------------------------------------------------------------------------
+router.post('/:id/delete', ensureAdmin, async (req, res) => {
+  const kendraId = Number(req.params.id);
+  if (!Number.isSafeInteger(kendraId) || kendraId < 1) {
+    req.flash('error', 'Invalid Kendra ID.');
+    return res.redirect('/kendra');
+  }
+
+  try {
+    const deletedKendra = await db.transaction(async tx => {
+      const kendra = await tx.get(
+        'SELECT id, name FROM kalika_kendras WHERE id = ?',
+        [kendraId]
+      );
+      if (!kendra) return null;
+
+      const teachers = await tx.all(
+        `SELECT id FROM users WHERE kendra_id = ? AND role = 'teacher'`,
+        [kendraId]
+      );
+      if (teachers.length) {
+        const teacherIds = teachers.map(teacher => String(teacher.id));
+        const sessionStore = await tx.get(
+          "SELECT to_regclass('public.session') AS table_name"
+        );
+        if (sessionStore && sessionStore.table_name) {
+          await tx.run(
+            `DELETE FROM public.session WHERE sess->'user'->>'id' = ANY(?)`,
+            [teacherIds]
+          );
+        }
+        await tx.run(
+          `DELETE FROM users WHERE kendra_id = ? AND role = 'teacher'`,
+          [kendraId]
+        );
+      }
+
+      await tx.run('DELETE FROM kalika_kendras WHERE id = ?', [kendraId]);
+      return { name: kendra.name, teacherCount: teachers.length };
+    });
+
+    if (!deletedKendra) {
+      req.flash('error', 'Kalika Kendra not found.');
+      return res.redirect('/kendra');
+    }
+
+    req.flash(
+      'success',
+      `${deletedKendra.name} was deleted. Related records were removed or detached, and ${deletedKendra.teacherCount} teacher login(s) were removed.`
+    );
+    res.redirect('/kendra');
+  } catch (err) {
+    console.error('Error deleting Kendra:', err);
+    req.flash('error', 'Failed to delete Kalika Kendra and its linked records.');
+    res.redirect('/kendra');
+  }
+});
+
+// ---------------------------------------------------------------------------
 // GET /:id/report/:month/:year — Monthly report data as JSON (for AJAX)
 // ---------------------------------------------------------------------------
 router.get('/:id/report/:month/:year', ensureReportAccess, async (req, res) => {
