@@ -34,6 +34,15 @@
   <div class="card-body p-0">
     <form method="POST" action="/attendance/mark">
       <input type="hidden" name="date" value="<%= date %>">
+      <% if (canMark) { %>
+      <div class="p-3 border-bottom d-flex flex-wrap align-items-center gap-2">
+        <span class="fw-semibold me-1">Mark all:</span>
+        <button type="button" class="btn btn-sm btn-outline-success" data-mark-all="present">Present</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" data-mark-all="absent">Absent</button>
+        <button type="button" class="btn btn-sm btn-outline-warning" data-mark-all="leave">Leave</button>
+        <small class="text-muted ms-2">Then adjust individual teachers and click Save once.</small>
+      </div>
+      <% } %>
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light">
@@ -84,5 +93,13 @@
   </div>
 </div>
 <% } %>
+
+<script>
+  document.querySelectorAll('[data-mark-all]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('input[type=radio][value="' + btn.dataset.markAll + '"]').forEach(function (r) { r.checked = true; });
+    });
+  });
+</script>
 
 <%- include('../partials/footer') %>

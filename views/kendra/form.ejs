@@ -36,14 +36,14 @@
           <div class="col-12 col-md-6">
             <label for="taluka" class="form-label">Taluka <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="taluka" name="taluka"
-                   value="<%= (mode === 'edit' && kendra) ? kendra.taluka : '' %>"
-                   placeholder="Enter taluka" required>
+                   value="<%= (kendra && kendra.taluka) ? kendra.taluka : '' %>"
+                   placeholder="Enter taluka" required <%= (locals.locks && locals.locks.taluka) ? 'readonly' : '' %>>
           </div>
           <div class="col-12 col-md-6">
             <label for="jilla" class="form-label">Jilla (District) <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="jilla" name="jilla"
-                   value="<%= (mode === 'edit' && kendra) ? kendra.jilla : '' %>"
-                   placeholder="Enter district" required>
+                   value="<%= (kendra && kendra.jilla) ? kendra.jilla : '' %>"
+                   placeholder="Enter district" required <%= (locals.locks && locals.locks.jilla) ? 'readonly' : '' %>>
           </div>
           <div class="col-12 col-md-6">
             <label for="state" class="form-label">State</label>

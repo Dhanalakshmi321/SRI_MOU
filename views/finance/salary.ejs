@@ -5,12 +5,44 @@
   <!-- Page Header -->
   <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
     <h2 class="mb-2 mb-md-0">Salary Payments</h2>
-    <% if (user && user.role === 'admin') { %>
+    <% if (user && (user.role === 'admin' || user.role === 'coordinator')) { %>
       <a href="/finance/salary/add" class="btn btn-primary">
         <i class="bi bi-plus-circle me-1"></i> Add Payment
       </a>
     <% } %>
   </div>
+
+  <% if (user && (user.role === 'admin' || user.role === 'coordinator')) { %>
+  <!-- Create a month's salary records for all teachers -->
+  <div class="card shadow-sm mb-4 border-success">
+    <div class="card-body">
+      <h5 class="card-title mb-1"><i class="bi bi-calendar-plus me-1"></i> Create Monthly Salary for All Teachers</h5>
+      <p class="text-muted small mb-3">Creates one <strong>Pending</strong> record per teacher for the chosen month. Teachers who already have a record are skipped. You then mark each one Paid manually.</p>
+      <form method="POST" action="/finance/salary/generate" class="row g-2 align-items-end"
+            onsubmit="return confirm('Create pending salary records for all teachers for the selected month?');">
+        <div class="col-6 col-md-2">
+          <label class="form-label mb-1">Month</label>
+          <select name="month" class="form-select" required>
+            <% var genNow = new Date(); var genMonths = ['','January','February','March','April','May','June','July','August','September','October','November','December']; for (var gm = 1; gm <= 12; gm++) { %>
+              <option value="<%= gm %>" <%= gm === genNow.getMonth() + 1 ? 'selected' : '' %>><%= genMonths[gm] %></option>
+            <% } %>
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label mb-1">Year</label>
+          <input type="number" name="year" class="form-control" min="2000" max="2100" value="<%= genNow.getFullYear() %>" required>
+        </div>
+        <div class="col-12 col-md-3">
+          <label class="form-label mb-1">Salary amount per teacher (₹)</label>
+          <input type="number" name="amount" class="form-control" min="0" step="0.01" placeholder="Blank = last month's amount">
+        </div>
+        <div class="col-12 col-md-auto">
+          <button type="submit" class="btn btn-success"><i class="bi bi-magic me-1"></i> Create for All Teachers</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <% } %>
 
   <!-- Summary Cards (hidden for teachers, who see only their own rows) -->
   <% if (locals.showSummary !== false) { %>
@@ -167,7 +199,7 @@
                   <% } %>
                 </td>
                 <td class="text-end">
-                  <div class="btn-group btn-group-sm">
+                  <div class="d-flex flex-wrap justify-content-end gap-1">
                     <% if (user && user.role === 'teacher') { %>
                       <% if (sal.status === 'paid' && !sal.signature_received) { %>
                         <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
@@ -182,22 +214,27 @@
                         <span class="text-muted small">Awaiting payment</span>
                       <% } %>
                     <% } else { %>
-                      <a href="/finance/salary/<%= sal.id %>/pay" class="btn btn-outline-success btn-sm" title="Record Payment">
-                        <i class="bi bi-check-circle"></i>
+                      <a href="/finance/salary/<%= sal.id %>/pay" class="btn btn-outline-success btn-sm" title="Record payment date, mode and reference">
+                        <i class="bi bi-cash-coin me-1"></i>Record Payment
                       </a>
+                      <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
+                        <input type="hidden" name="status" value="<%= sal.status === 'paid' ? 'pending' : 'paid' %>">
+                        <button type="submit" class="btn btn-sm <%= sal.status === 'paid' ? 'btn-outline-warning' : 'btn-success' %>">
+                          <%= sal.status === 'paid' ? 'Mark Pending' : 'Mark Paid' %>
+                        </button>
+                      </form>
                       <% if (sal.status === 'paid') { %>
                         <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
                           <input type="hidden" name="signature_received" value="<%= sal.signature_received ? '0' : '1' %>">
-                          <button type="submit" class="btn btn-outline-info btn-sm"
-                                  title="<%= sal.signature_received ? 'Remove Signature' : 'Mark Signature Received' %>">
-                            <i class="bi bi-pen"></i>
+                          <button type="submit" class="btn btn-outline-info btn-sm">
+                            <i class="bi bi-pen me-1"></i><%= sal.signature_received ? 'Remove Signature' : 'Signature Received' %>
                           </button>
                         </form>
                       <% } %>
                     <% } %>
-                    <% if (user && user.role === 'admin') { %>
-                      <a href="/finance/salary/<%= sal.id %>/edit" class="btn btn-outline-secondary btn-sm" title="Edit">
-                        <i class="bi bi-pencil"></i>
+                    <% if (user && (user.role === 'admin' || user.role === 'coordinator')) { %>
+                      <a href="/finance/salary/<%= sal.id %>/edit" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-pencil me-1"></i>Edit
                       </a>
                     <% } %>
                   </div>
@@ -269,6 +306,12 @@
                 <a href="/finance/salary/<%= sal.id %>/pay" class="btn btn-sm btn-outline-success">
                   <i class="bi bi-check-circle me-1"></i>Record Payment
                 </a>
+                <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
+                  <input type="hidden" name="status" value="<%= sal.status === 'paid' ? 'pending' : 'paid' %>">
+                  <button type="submit" class="btn btn-sm <%= sal.status === 'paid' ? 'btn-outline-warning' : 'btn-success' %>">
+                    <%= sal.status === 'paid' ? 'Mark Pending' : 'Mark Paid' %>
+                  </button>
+                </form>
                 <% if (sal.status === 'paid') { %>
                   <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
                     <input type="hidden" name="signature_received" value="<%= sal.signature_received ? '0' : '1' %>">
@@ -278,7 +321,7 @@
                   </form>
                 <% } %>
               <% } %>
-              <% if (user && user.role === 'admin') { %>
+              <% if (user && (user.role === 'admin' || user.role === 'coordinator')) { %>
                 <a href="/finance/salary/<%= sal.id %>/edit" class="btn btn-sm btn-outline-secondary">
                   <i class="bi bi-pencil me-1"></i>Edit
                 </a>
@@ -297,7 +340,7 @@
         <i class="bi bi-wallet2 display-4 text-muted"></i>
         <h5 class="mt-3">No Salary Payments Found</h5>
         <p class="text-muted">There are no salary payments matching your criteria.</p>
-        <% if (user && user.role === 'admin') { %>
+        <% if (user && (user.role === 'admin' || user.role === 'coordinator')) { %>
           <a href="/finance/salary/add" class="btn btn-primary">
             <i class="bi bi-plus-circle me-1"></i> Add Payment
           </a>

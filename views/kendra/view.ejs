@@ -227,9 +227,11 @@
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
       <h5 class="mb-2 mb-sm-0">Recent Photos</h5>
       <div class="d-flex gap-2">
+        <% if (user.role !== 'coordinator') { %>
         <a href="/photos/upload?kendra_id=<%= kendra.id %>" class="btn btn-sm btn-primary">
           <i class="bi bi-camera me-1"></i> Upload Photos
         </a>
+        <% } %>
         <a href="/photos/kendra/<%= kendra.id %>" class="btn btn-sm btn-outline-secondary">
           View All Photos
         </a>

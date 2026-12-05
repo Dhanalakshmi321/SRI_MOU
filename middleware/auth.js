@@ -162,8 +162,22 @@ function ensureNotTeacher(req, res, next) {
   next();
 }
 
+/**
+ * Reports are for Admin and Member accounts only; Teacher and Coordinator
+ * accounts are sent back to their home page.
+ */
+function ensureReportAccess(req, res, next) {
+  const role = req.session && req.session.user && req.session.user.role;
+  if (role === 'teacher' || role === 'coordinator') {
+    req.flash('error', 'Access denied. Reports are not available to your account.');
+    return res.redirect(homePathFor(role));
+  }
+  next();
+}
+
 module.exports = {
   ensureNotTeacher,
+  ensureReportAccess,
   ensureSalaryAccess,
   ensureExpenseEntryAccess,
   ensureAuthenticated,

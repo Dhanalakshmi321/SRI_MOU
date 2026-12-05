@@ -175,7 +175,7 @@ Viewer (NEW)
 
 coordinator
 ├─ Username: Jilla_Sayojak
-├─ Password: Jilla_Sayojak
+├─ Password: Jilla_Sayojak@123
 └─ Role: viewer
 ---
 

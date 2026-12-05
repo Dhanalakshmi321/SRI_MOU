@@ -169,8 +169,8 @@ router.post('/:id/edit', ensureAdmin, async (req, res) => {
   }
 });
 
-// GET /salary - Coordinator salary listing
-router.get('/salary', async (req, res) => {
+// GET /salary - Coordinator salary listing (admin only; coordinators manage teacher salaries instead)
+router.get('/salary', ensureAdmin, async (req, res) => {
   try {
     const month = parseInt(req.query.month) || (new Date().getMonth() + 1);
     const year = parseInt(req.query.year) || new Date().getFullYear();

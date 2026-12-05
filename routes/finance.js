@@ -449,13 +449,74 @@ router.get('/salary', ensureSalaryAccess, async (req, res) => {
 });
 
 /**
- * GET /salary/add - Add salary payment form (admin only)
+ * POST /salary/generate - Create pending salary rows for every teacher in scope for one month
+ */
+router.post('/salary/generate', ensureAdminOrCoordinator, async (req, res) => {
+  const month = parseInt(req.body.month, 10);
+  const year = parseInt(req.body.year, 10);
+  const amountText = (req.body.amount || '').trim();
+  const defaultAmount = amountText === '' ? null : parseFloat(amountText);
+  const backUrl = '/finance/salary?month=' + (month || '') + '&year=' + (year || '');
+
+  if (!(month >= 1 && month <= 12) || !(year >= 2000 && year <= 2100) ||
+      (defaultAmount !== null && (isNaN(defaultAmount) || defaultAmount < 0))) {
+    req.flash('error', 'Choose a valid month and year, and a valid amount (or leave the amount blank)');
+    return res.redirect('/finance/salary');
+  }
+
+  try {
+    const scope = kendraFilter(await getScopedKendraIds(req.session.user), 'k.id');
+    const kendras = await db.all(
+      `SELECT k.id, k.teacher_name,
+              (SELECT sp.amount FROM salary_payments sp WHERE sp.kendra_id = k.id
+               ORDER BY sp.year DESC, sp.month DESC LIMIT 1) AS last_amount
+       FROM kalika_kendras k
+       WHERE k.is_active = 1 AND k.teacher_name IS NOT NULL AND TRIM(k.teacher_name) <> ''
+       ${scope.sql ? 'AND ' + scope.sql : ''}
+       ORDER BY k.name`,
+      scope.params
+    );
+
+    let created = 0;
+    await db.transaction(async tx => {
+      for (const k of kendras) {
+        const existing = await tx.get(
+          'SELECT id FROM salary_payments WHERE kendra_id = ? AND month = ? AND year = ?',
+          [k.id, month, year]
+        );
+        if (existing) continue;
+        const amount = defaultAmount !== null ? defaultAmount : Number(k.last_amount || 0);
+        await tx.run(
+          `INSERT INTO salary_payments (kendra_id, teacher_name, month, year, amount, status)
+           VALUES (?, ?, ?, ?, ?, 'pending')`,
+          [k.id, k.teacher_name.trim(), month, year, amount]
+        );
+        created++;
+      }
+    });
+
+    const skipped = kendras.length - created;
+    req.flash('success', created
+      ? `Created ${created} pending salary record(s)` + (skipped ? `; ${skipped} already existed` : '')
+      : (kendras.length ? 'All teachers already have a salary record for that month' : 'No teachers found in your area'));
+    res.redirect(backUrl);
+  } catch (err) {
+    console.error('Generate salary error:', err.message);
+    req.flash('error', 'Could not create monthly salary records. Please try again.');
+    res.redirect('/finance/salary');
+  }
+});
+
+/**
+ * GET /salary/add - Add salary payment form (admin or coordinator)
  * Pre-fills teacher names from kalika_kendras
  */
-router.get('/salary/add', ensureAdmin, async (req, res) => {
+router.get('/salary/add', ensureAdminOrCoordinator, async (req, res) => {
   try {
+    const scope = kendraFilter(await getScopedKendraIds(req.session.user), 'id');
     const kendras = await db.all(
-      'SELECT id, name, teacher_name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
+      `SELECT id, name, teacher_name FROM kalika_kendras WHERE is_active = 1 ${scope.sql ? 'AND ' + scope.sql : ''} ORDER BY name`,
+      scope.params
     );
 
     res.render('finance/salary-form', {
@@ -473,7 +534,7 @@ router.get('/salary/add', ensureAdmin, async (req, res) => {
 /**
  * POST /salary/add - Create a new salary payment (admin only)
  */
-router.post('/salary/add', ensureAdmin, async (req, res) => {
+router.post('/salary/add', ensureAdminOrCoordinator, async (req, res) => {
   try {
     const {
       kendra_id, teacher_name, month, year, amount,
@@ -484,6 +545,12 @@ router.post('/salary/add', ensureAdmin, async (req, res) => {
 
     if (!kendra_id || !teacher_name || !month || !year || isNaN(parsedAmount) || parsedAmount <= 0) {
       req.flash('error', 'Please fill in all required fields with valid values');
+      return res.redirect('/finance/salary/add');
+    }
+
+    const scopeIds = await getScopedKendraIds(req.session.user);
+    if (scopeIds !== null && !scopeIds.includes(Number(kendra_id))) {
+      req.flash('error', 'You can only add salary payments for Kendras in your area');
       return res.redirect('/finance/salary/add');
     }
 
@@ -651,16 +718,19 @@ router.post('/salary/:id/pay', ensureAdminOrCoordinator, async (req, res) => {
 /**
  * GET /salary/:id/edit - Edit salary payment form (admin only)
  */
-router.get('/salary/:id/edit', ensureAdmin, async (req, res) => {
+router.get('/salary/:id/edit', ensureAdminOrCoordinator, async (req, res) => {
   try {
     const salary = await db.get('SELECT * FROM salary_payments WHERE id = ?', [req.params.id]);
-    if (!salary) {
+    const scopeIds = await getScopedKendraIds(req.session.user);
+    if (!salary || (scopeIds !== null && !scopeIds.includes(salary.kendra_id))) {
       req.flash('error', 'Salary payment not found');
       return res.redirect('/finance/salary');
     }
 
+    const scope = kendraFilter(scopeIds, 'id');
     const kendras = await db.all(
-      'SELECT id, name, teacher_name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
+      `SELECT id, name, teacher_name FROM kalika_kendras WHERE is_active = 1 ${scope.sql ? 'AND ' + scope.sql : ''} ORDER BY name`,
+      scope.params
     );
 
     res.render('finance/salary-form', {
@@ -678,10 +748,11 @@ router.get('/salary/:id/edit', ensureAdmin, async (req, res) => {
 /**
  * POST /salary/:id/edit - Update an existing salary payment (admin only)
  */
-router.post('/salary/:id/edit', ensureAdmin, async (req, res) => {
+router.post('/salary/:id/edit', ensureAdminOrCoordinator, async (req, res) => {
   try {
     const salary = await db.get('SELECT * FROM salary_payments WHERE id = ?', [req.params.id]);
-    if (!salary) {
+    const scopeIds = await getScopedKendraIds(req.session.user);
+    if (!salary || (scopeIds !== null && !scopeIds.includes(salary.kendra_id))) {
       req.flash('error', 'Salary payment not found');
       return res.redirect('/finance/salary');
     }
@@ -695,6 +766,10 @@ router.post('/salary/:id/edit', ensureAdmin, async (req, res) => {
 
     if (!kendra_id || !teacher_name || !month || !year || isNaN(parsedAmount) || parsedAmount <= 0) {
       req.flash('error', 'Please fill in all required fields with valid values');
+      return res.redirect('/finance/salary/' + req.params.id + '/edit');
+    }
+    if (scopeIds !== null && !scopeIds.includes(Number(kendra_id))) {
+      req.flash('error', 'You can only assign salary payments to Kendras in your area');
       return res.redirect('/finance/salary/' + req.params.id + '/edit');
     }
 

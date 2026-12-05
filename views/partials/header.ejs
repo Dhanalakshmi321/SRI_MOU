@@ -160,7 +160,7 @@
                     </a>
                 </li>
                 <% } %>
-                <% if (user && user.role !== 'teacher') { %>
+                <% if (user && user.role !== 'teacher' && user.role !== 'coordinator') { %>
                 <li class="nav-item">
                     <a class="nav-link <%= activePage === 'reports' || (typeof activePage === 'string' && activePage.includes('/report')) ? 'active fw-semibold' : '' %>" href="/reports">
                         <i class="fas fa-chart-bar me-1"></i> Reports

@@ -9,7 +9,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../database/db');
-const { ensureAuthenticated, ensureAdmin, ensureNotTeacher } = require('../middleware/auth');
+const { ensureAuthenticated, ensureAdmin, ensureReportAccess, ensureAdminOrCoordinator } = require('../middleware/auth');
 
 // All routes require authentication
 router.use(ensureAuthenticated);
@@ -96,16 +96,28 @@ router.get('/', async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /add — Show form to add a new kendra (admin only)
+// GET /add — Show form to add a new kendra (admin or coordinator)
 // ---------------------------------------------------------------------------
-router.get('/add', ensureAdmin, (req, res) => {
+// A coordinator can only create kendras inside their own taluka / jilla.
+async function coordinatorLocks(user) {
+  if (user.role !== 'coordinator') return {};
+  const coordinator = await db.get('SELECT taluka, jilla FROM coordinators WHERE user_id = ? AND is_active = 1', [user.id]);
+  return coordinator ? { taluka: coordinator.taluka || '', jilla: coordinator.jilla || '' } : null;
+}
+
+router.get('/add', ensureAdminOrCoordinator, async (req, res) => {
+  const locks = await coordinatorLocks(req.session.user);
+  if (!locks) {
+    req.flash('error', 'Your account is not linked to a coordinator profile.');
+    return res.redirect('/kendra');
+  }
   res.render('kendra/form', {
     kendra: {
       id: null,
       name: '',
       gram: '',
-      taluka: '',
-      jilla: '',
+      taluka: locks.taluka || '',
+      jilla: locks.jilla || '',
       state: 'Karnataka',
       contact_number: '',
       teacher_name: '',
@@ -114,14 +126,22 @@ router.get('/add', ensureAdmin, (req, res) => {
       bank_name: '',
       account_holder: ''
     },
+    locks,
     mode: 'add'
   });
 });
 
 // ---------------------------------------------------------------------------
-// POST /add — Create a new kendra (admin only)
+// POST /add — Create a new kendra (admin or coordinator)
 // ---------------------------------------------------------------------------
-router.post('/add', ensureAdmin, async (req, res) => {
+router.post('/add', ensureAdminOrCoordinator, async (req, res) => {
+  const locks = await coordinatorLocks(req.session.user);
+  if (!locks) {
+    req.flash('error', 'Your account is not linked to a coordinator profile.');
+    return res.redirect('/kendra');
+  }
+  if (locks.taluka) req.body.taluka = locks.taluka;
+  if (locks.jilla) req.body.jilla = locks.jilla;
   try {
     const {
       name, gram, taluka, jilla, state,
@@ -140,6 +160,7 @@ router.post('/add', ensureAdmin, async (req, res) => {
       req.flash('error', errors.join(' '));
       return res.render('kendra/form', {
         kendra: req.body,
+        locks,
         mode: 'add'
       });
     }
@@ -174,6 +195,7 @@ router.post('/add', ensureAdmin, async (req, res) => {
     req.flash('error', 'Failed to create Kalika Kendra.');
     res.render('kendra/form', {
       kendra: req.body,
+      locks,
       mode: 'add'
     });
   }
@@ -409,7 +431,7 @@ router.post('/:id/toggle-active', ensureAdmin, async (req, res) => {
 // ---------------------------------------------------------------------------
 // GET /:id/report/:month/:year — Monthly report data as JSON (for AJAX)
 // ---------------------------------------------------------------------------
-router.get('/:id/report/:month/:year', ensureNotTeacher, async (req, res) => {
+router.get('/:id/report/:month/:year', ensureReportAccess, async (req, res) => {
   try {
     const kendraId = parseInt(req.params.id, 10);
     const month = parseInt(req.params.month, 10);

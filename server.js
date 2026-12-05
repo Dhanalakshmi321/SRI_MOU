@@ -46,7 +46,7 @@ app.use(session({
 app.use(flash());
 
 // Global middleware - pass user and flash messages to all views
-const { homePathFor, ensureNotTeacher } = require('./middleware/auth');
+const { homePathFor, ensureNotTeacher, ensureReportAccess } = require('./middleware/auth');
 app.use((req, res, next) => {
   res.locals.user = req.session.user || null;
   res.locals.homePath = homePathFor(res.locals.user && res.locals.user.role);
@@ -67,7 +67,7 @@ app.use('/students', require('./routes/students'));
 app.use('/finance', require('./routes/finance'));
 app.use('/meetings', ensureNotTeacher, require('./routes/meetings'));
 app.use('/photos', ensureNotTeacher, require('./routes/photos'));
-app.use('/reports', ensureNotTeacher, require('./routes/reports'));
+app.use('/reports', ensureReportAccess, require('./routes/reports'));
 app.use('/coordinators', require('./routes/coordinators'));
 app.use('/attendance', require('./routes/attendance'));
 app.use('/teacher-logins', require('./routes/teacher-logins'));
