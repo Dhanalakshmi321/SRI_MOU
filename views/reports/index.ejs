@@ -26,7 +26,7 @@
                   <option value="" disabled selected>Select report type...</option>
                   <option value="kendra">Kendra Monthly Report</option>
                   <option value="trust_overview">Trust Overview Report</option>
-                  <option value="expense">Expense Report</option>
+                  <option value="monthly-summary">Monthly Summary (All Kendras)</option>
                   <option value="taluk-wise">Taluk-wise Expense Report</option>
                 </select>
               </div>
@@ -105,12 +105,12 @@
             </div>
           </a>
 
-          <a href="/reports/generate?type=expense&month=<%= thisMonth %>&year=<%= thisYear %>"
+          <a href="/reports/generate?type=monthly-summary&month=<%= thisMonth %>&year=<%= thisYear %>"
              class="quick-action" target="_blank">
-            <i class="bi bi-cash-stack fs-5 text-danger"></i>
+            <i class="bi bi-file-earmark-text fs-5 text-primary"></i>
             <div>
-              <strong>This Month Expenses</strong>
-              <small class="d-block text-muted">Financial summary</small>
+              <strong>This Month's Summary</strong>
+              <small class="d-block text-muted">All kendras, attendance, topics and activities</small>
             </div>
           </a>
 
@@ -146,15 +146,15 @@
           <h6 class="text-muted mb-3"><i class="bi bi-info-circle me-1"></i>Report Types</h6>
           <div class="mb-2">
             <span class="badge bg-success me-1">Kendra</span>
-            <small class="text-muted">Detailed report for a specific kendra including students, performance, and activities.</small>
+            <small class="text-muted">Students and topics, teacher attendance and payment, resources, expenses, and monthly meeting details with speakers and photos.</small>
           </div>
           <div class="mb-2">
             <span class="badge bg-primary me-1">Trust Overview</span>
             <small class="text-muted">Summary across all kendras with consolidated metrics.</small>
           </div>
-          <div>
-            <span class="badge bg-danger me-1">Expense</span>
-            <small class="text-muted">Financial report with income, expenses, and category breakdowns.</small>
+          <div class="mb-2">
+            <span class="badge bg-info me-1">Monthly Summary</span>
+            <small class="text-muted">All-kendra monthly review with teacher attendance and payment, student topics, resources, meetings, and photo records.</small>
           </div>
         </div>
       </div>

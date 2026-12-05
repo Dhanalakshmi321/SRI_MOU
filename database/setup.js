@@ -241,7 +241,7 @@ function createDatabase() {
       kendra_id     INTEGER,
       month         INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
       year          INTEGER NOT NULL,
-      report_type   TEXT    NOT NULL CHECK (report_type IN ('kendra', 'trust', 'expense')),
+      report_type   TEXT    NOT NULL CHECK (report_type IN ('kendra', 'trust', 'expense', 'monthly-summary')),
       generated_by  TEXT,
       file_path     TEXT,
       created_at    TEXT    NOT NULL DEFAULT (datetime('now')),

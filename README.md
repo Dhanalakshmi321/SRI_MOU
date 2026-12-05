@@ -30,9 +30,9 @@
 - Filter by month, year, category, and kendra
 
 ### 📋 Monthly Reports (PDF Download)
-- **Kendra Report**: Students, performance, expenses, salary, photos for a specific center
+- **Kendra Report**: Student performance and topics, learning resources, expenses, teacher attendance and salary status, plus monthly meeting details, speakers, and photos. Meeting records are trust-wide because they are not currently linked to individual kendras.
+- **Monthly Summary**: All-kendra monthly review of monthly expenses (teacher salary, coordinator salary, other expenses, total), teacher attendance and payment, resources, activities, and photo records.
 - **Trust Overview Report**: All centers summary, meetings, overall performance
-- **Expense Report**: Detailed financial breakdown with voucher references
 - Download as professionally formatted PDF
 
 ### 🤝 Meeting Management (MOM)

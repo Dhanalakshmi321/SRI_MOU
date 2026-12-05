@@ -163,7 +163,7 @@ const TABLES = [
     kendra_id     INTEGER REFERENCES kalika_kendras(id) ON DELETE SET NULL,
     month         INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
     year          INTEGER NOT NULL,
-    report_type   TEXT    NOT NULL CHECK (report_type IN ('kendra', 'trust', 'expense')),
+    report_type   TEXT    NOT NULL CHECK (report_type IN ('kendra', 'trust', 'expense', 'monthly-summary')),
     generated_by  TEXT,
     file_path     TEXT,
     created_at    TEXT    NOT NULL DEFAULT ${NOW}
@@ -215,6 +215,8 @@ const TABLES = [
 const MIGRATIONS = [
   `ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check`,
   `ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('admin', 'member', 'teacher', 'viewer', 'coordinator'))`,
+  `ALTER TABLE monthly_reports DROP CONSTRAINT IF EXISTS monthly_reports_report_type_check`,
+  `ALTER TABLE monthly_reports ADD CONSTRAINT monthly_reports_report_type_check CHECK (report_type IN ('kendra', 'trust', 'expense', 'monthly-summary'))`,
   `ALTER TABLE coordinators ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id) ON DELETE SET NULL`
 ];
 

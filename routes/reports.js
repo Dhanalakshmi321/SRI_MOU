@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../database/db');
 const { ensureAuthenticated, ensureAdmin } = require('../middleware/auth');
+const { supabase, objectPathFromUrl } = require('../lib/storage');
 const PDFDocument = require('pdfkit');
 
 // All report routes require authentication
@@ -235,6 +236,204 @@ function drawKeyValue(doc, key, value, y, startX) {
   return y + 15;
 }
 
+function drawReportParagraph(doc, text, y, options) {
+  const startX = options && options.startX ? options.startX : doc.page.margins.left;
+  const width = options && options.width ? options.width : doc.page.width - startX - doc.page.margins.right;
+  const fontSize = options && options.fontSize ? options.fontSize : 9;
+  const font = options && options.bold ? 'Helvetica-Bold' : 'Helvetica';
+
+  doc.font(font).fontSize(fontSize);
+  const height = doc.heightOfString(String(text), { width: width, lineGap: 2 });
+  if (y + height > doc.page.height - 55) {
+    doc.addPage();
+    y = 50;
+  }
+
+  doc.fillColor('#555555')
+    .text(String(text), startX, y, {
+      width: width,
+      lineGap: 2,
+      link: options && options.link
+    });
+  return doc.y + 6;
+}
+
+function drawStudentTopics(doc, students, y) {
+  y = drawSectionHeading(doc, 'Student Topics Covered', y);
+  const topicEntries = students
+    .filter(student => student.topics_covered && student.topics_covered.trim())
+    .map(student => [
+      student.kendra_name,
+      student.name,
+      student.topics_covered.trim()
+    ].filter(Boolean).join(' | '));
+
+  if (topicEntries.length > 0) {
+    for (const entry of topicEntries) y = drawReportParagraph(doc, entry, y);
+  } else {
+    y = drawReportParagraph(doc, 'No student topics were recorded for this period.', y);
+  }
+  return y;
+}
+
+async function drawMonthlyLearningActivities(doc, y, startX, monthStart, nextMonth) {
+  y = drawSectionHeading(doc, 'Learning Resources Used', y);
+  y = drawReportParagraph(
+    doc,
+    'Resources are listed by distribution date; resource papers are not currently assigned to individual kendras.',
+    y,
+    { fontSize: 8 }
+  );
+  const resources = await db.all(`
+    SELECT rp.title, rp.description, rp.file_path,
+           COALESCE(rp.distributed_date, m.meeting_date) AS resource_date
+    FROM resource_papers rp
+    LEFT JOIN meetings m ON m.id = rp.meeting_id
+    WHERE COALESCE(rp.distributed_date, m.meeting_date) >= ?
+      AND COALESCE(rp.distributed_date, m.meeting_date) < ?
+    ORDER BY resource_date, rp.title
+  `, [monthStart, nextMonth]);
+
+  if (resources.length > 0) {
+    for (const resource of resources) {
+      const description = resource.description ? ' - ' + resource.description : '';
+      y = drawReportParagraph(
+        doc,
+        (resource.title || 'Untitled resource') + description +
+          (resource.resource_date ? ' (' + resource.resource_date + ')' : ''),
+        y
+      );
+      if (resource.file_path) {
+        y = drawReportParagraph(doc, 'Open resource file', y, {
+          fontSize: 8,
+          startX: startX + 10,
+          width: doc.page.width - startX - doc.page.margins.right - 10,
+          link: resource.file_path
+        });
+      }
+    }
+  } else {
+    y = drawReportParagraph(doc, 'No learning resources were recorded for this period.', y);
+  }
+
+  y = drawSectionHeading(doc, 'Meetings & Activities Recorded This Month', y);
+  y = drawReportParagraph(
+    doc,
+    'These meetings are shown for the selected month. Meeting records are not currently assigned to an individual Kendra.',
+    y,
+    { fontSize: 8 }
+  );
+  const meetings = await db.all(`
+    SELECT id, title, meeting_date, venue, agenda, summary, guests
+    FROM meetings
+    WHERE meeting_date >= ? AND meeting_date < ?
+    ORDER BY meeting_date, id
+  `, [monthStart, nextMonth]);
+
+  if (meetings.length === 0) {
+    y = drawReportParagraph(doc, 'No meetings were recorded for this period.', y);
+  }
+
+  for (const meeting of meetings) {
+    y = drawReportParagraph(
+      doc,
+      (meeting.meeting_date || 'Date not recorded') + ' - ' + meeting.title +
+        (meeting.venue ? ' | Venue: ' + meeting.venue : ''),
+      y,
+      { bold: true }
+    );
+    if (meeting.agenda) y = drawReportParagraph(doc, 'Agenda: ' + meeting.agenda, y);
+    if (meeting.summary) y = drawReportParagraph(doc, 'Description / Minutes: ' + meeting.summary, y);
+
+    if (meeting.guests) {
+      let guests = meeting.guests;
+      try {
+        const parsedGuests = JSON.parse(meeting.guests);
+        if (Array.isArray(parsedGuests)) guests = parsedGuests.join(', ');
+      } catch (err) {
+        // Legacy meeting records may store guests as plain text.
+      }
+      y = drawReportParagraph(doc, 'Guests: ' + guests, y);
+    }
+
+    const speakers = await db.all(`
+      SELECT speaker_name, speaker_designation, topic, summary
+      FROM meeting_speeches
+      WHERE meeting_id = ?
+      ORDER BY created_at, id
+    `, [meeting.id]);
+    if (speakers.length > 0) {
+      y = drawReportParagraph(doc, 'Speakers:', y, { bold: true });
+      for (const speaker of speakers) {
+        const details = [
+          speaker.speaker_name,
+          speaker.speaker_designation,
+          speaker.topic ? 'Topic: ' + speaker.topic : null,
+          speaker.summary ? 'Summary: ' + speaker.summary : null
+        ].filter(Boolean).join(' | ');
+        y = drawReportParagraph(doc, details, y, { startX: startX + 10 });
+      }
+    }
+
+    const meetingPhotos = await db.all(`
+      SELECT photo_path, caption
+      FROM meeting_photos
+      WHERE meeting_id = ?
+      ORDER BY uploaded_at, id
+    `, [meeting.id]);
+    if (meetingPhotos.length > 0) {
+      y = drawReportParagraph(doc, 'Meeting photos:', y, { bold: true });
+      const photoData = await Promise.all(meetingPhotos.map(async photo => {
+        try {
+          const objectPath = objectPathFromUrl('meeting-photos', photo.photo_path);
+          if (!objectPath) throw new Error('Photo URL is not a meeting-photo storage URL');
+          const result = await supabase.storage.from('meeting-photos').download(objectPath);
+          if (result.error) throw new Error(result.error.message);
+          if (!result.data) throw new Error('Photo download returned no data');
+          return { photo: photo, buffer: Buffer.from(await result.data.arrayBuffer()) };
+        } catch (err) {
+          console.error('Could not load meeting photo for report:', err.message);
+          return { photo: photo, error: err.message };
+        }
+      }));
+
+      for (let i = 0; i < photoData.length; i++) {
+        const item = photoData[i];
+        const column = i % 2;
+        if (column === 0 && y + 165 > doc.page.height - 50) {
+          doc.addPage();
+          y = 50;
+        }
+        const x = startX + column * 245;
+        if (item.buffer) {
+          const isJpeg = item.buffer[0] === 0xff && item.buffer[1] === 0xd8;
+          const isPng = item.buffer[0] === 0x89 && item.buffer.toString('ascii', 1, 4) === 'PNG';
+          if (isJpeg || isPng) {
+            doc.image(item.buffer, x, y, { fit: [235, 135], align: 'center', valign: 'center' });
+          } else {
+            doc.font('Helvetica').fontSize(8).fillColor('#666666')
+              .text('Preview not supported; open photo', x, y, {
+                width: 235,
+                link: item.photo.photo_path
+              });
+          }
+        } else {
+          doc.font('Helvetica').fontSize(8).fillColor('#666666')
+            .text('Photo could not be loaded; open photo', x, y, {
+              width: 235,
+              link: item.photo.photo_path
+            });
+        }
+        doc.font('Helvetica').fontSize(8).fillColor('#555555')
+          .text(item.photo.caption || 'Meeting photo', x, y + 138, { width: 235, height: 20 });
+        if (column === 1 || i === photoData.length - 1) y += 165;
+      }
+    }
+    y += 8;
+  }
+  return y;
+}
+
 // -------------------------------------------------------
 // Helper: format currency in INR
 // -------------------------------------------------------
@@ -271,11 +470,23 @@ router.get('/', async (req, res) => {
 // -------------------------------------------------------
 router.get('/generate', async (req, res) => {
   try {
-    const { type, month, year, kendra_id } = req.query;
+    const { month, year, kendra_id } = req.query;
+    const requestedType = req.query.type;
+    const type = requestedType === 'expense'
+      ? 'monthly-summary'
+      : requestedType === 'trust-overview'
+        ? 'trust_overview'
+        : requestedType;
 
     // Validate required params
     if (!type || !month || !year) {
       req.flash('error', 'Please select report type, month, and year');
+      return res.redirect('/reports');
+    }
+
+    const supportedTypes = ['kendra', 'trust_overview', 'monthly-summary', 'taluk-wise', 'taluk_wise'];
+    if (!supportedTypes.includes(type)) {
+      req.flash('error', 'Invalid report type selected');
       return res.redirect('/reports');
     }
 
@@ -310,16 +521,14 @@ router.get('/generate', async (req, res) => {
     // Route to the appropriate report generator
     if (type === 'kendra') {
       await generateKendraReport(doc, monthNum, yearNum, monthStart, nextMonth, kendra_id);
-    } else if (type === 'trust-overview') {
+    } else if (type === 'trust_overview') {
       await generateTrustOverviewReport(doc, monthNum, yearNum, monthStart, nextMonth);
-    } else if (type === 'expense') {
-      await generateExpenseReport(doc, monthNum, yearNum, monthStart, nextMonth);
+    } else if (type === 'monthly-summary') {
+      await generateMonthlySummaryReport(doc, monthNum, yearNum, monthStart, nextMonth);
     } else if (type === 'taluk-wise' || type === 'taluk_wise') {
       await generateTalukWiseReport(doc, monthNum, yearNum, monthStart, nextMonth);
     } else {
-      doc.font('Helvetica-Bold')
-        .fontSize(14)
-        .text('Invalid report type specified.', 50, 100);
+      throw new Error('Unsupported report type: ' + type);
     }
 
     // Log the report generation
@@ -330,7 +539,7 @@ router.get('/generate', async (req, res) => {
           kendra_id || null,
           monthNum,
           yearNum,
-          type === 'trust-overview' ? 'trust' : type,
+          type === 'trust_overview' ? 'trust' : type,
           req.session.user ? req.session.user.full_name : 'Unknown'
         ]
       );
@@ -390,7 +599,7 @@ async function generateKendraReport(doc, month, year, monthStart, nextMonth, ken
   const students = await db.all(`
     SELECT s.name, s.class, s.gender,
            sp.test_score, sp.max_score, sp.grade,
-           sp.attendance_days, sp.total_days, sp.remarks
+           sp.topics_covered, sp.remarks
     FROM students s
     LEFT JOIN student_performance sp
       ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
@@ -399,15 +608,14 @@ async function generateKendraReport(doc, month, year, monthStart, nextMonth, ken
   `, [month, year, kendraId]);
 
   if (students.length > 0) {
-    const headers = ['Student Name', 'Class', 'Score', 'Grade', 'Attendance', 'Remarks'];
-    const colWidths = [130, 50, 70, 50, 80, 115];
+    const headers = ['Student Name', 'Class', 'Score', 'Grade', 'Remarks'];
+    const colWidths = [130, 45, 65, 45, 210];
 
     const rows = students.map(s => [
       s.name,
       s.class || '-',
       s.test_score != null ? (s.test_score + '/' + s.max_score) : '-',
       s.grade || '-',
-      s.attendance_days != null ? (s.attendance_days + '/' + s.total_days + ' days') : '-',
       s.remarks || '-'
     ]);
 
@@ -420,39 +628,6 @@ async function generateKendraReport(doc, month, year, monthStart, nextMonth, ken
     y += 20;
   }
 
-  // --- Attendance Summary ---
-  y = drawSectionHeading(doc, 'Attendance Summary', y);
-
-  const attendanceSummary = await db.get(`
-    SELECT
-      COUNT(*)::int AS total_students,
-      COALESCE(AVG(sp.attendance_days), 0)::float8 AS avg_attendance,
-      COALESCE(MAX(sp.total_days), 0) AS total_days,
-      COALESCE(MIN(sp.attendance_days), 0) AS min_attendance,
-      COALESCE(MAX(sp.attendance_days), 0) AS max_attendance
-    FROM students s
-    LEFT JOIN student_performance sp
-      ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
-    WHERE s.kendra_id = ? AND s.is_active = 1 AND sp.id IS NOT NULL
-  `, [month, year, kendraId]);
-
-  if (attendanceSummary && attendanceSummary.total_students > 0) {
-    y = drawKeyValue(doc, 'Students Assessed', String(attendanceSummary.total_students), y);
-    y = drawKeyValue(doc, 'Working Days', String(attendanceSummary.total_days), y);
-    y = drawKeyValue(doc, 'Average Attendance', Math.round(attendanceSummary.avg_attendance) + ' days', y);
-    y = drawKeyValue(doc, 'Highest Attendance', attendanceSummary.max_attendance + ' days', y);
-    y = drawKeyValue(doc, 'Lowest Attendance', attendanceSummary.min_attendance + ' days', y);
-    if (attendanceSummary.total_days > 0) {
-      const avgPct = ((attendanceSummary.avg_attendance / attendanceSummary.total_days) * 100).toFixed(1);
-      y = drawKeyValue(doc, 'Average Attendance %', avgPct + '%', y);
-    }
-  } else {
-    doc.font('Helvetica')
-      .fontSize(9)
-      .fillColor('#666666')
-      .text('No attendance data available for this period.', startX, y);
-    y += 15;
-  }
   y += 10;
 
   // --- Monthly Expenses ---
@@ -493,13 +668,52 @@ async function generateKendraReport(doc, month, year, monthStart, nextMonth, ken
     y += 20;
   }
 
-  // --- Salary Payment Status ---
-  y = drawSectionHeading(doc, 'Salary Payment Status', y);
+  y = drawStudentTopics(doc, students, y);
+  y = await drawMonthlyLearningActivities(doc, y, startX, monthStart, nextMonth);
+
+  // --- Photo Count ---
+  y = drawSectionHeading(doc, 'Photo Records', y);
+
+  const photoCount = await db.get(`
+    SELECT COUNT(*)::int AS count FROM kendra_photos
+    WHERE kendra_id = ? AND photo_date >= ? AND photo_date < ?
+  `, [kendraId, monthStart, nextMonth]);
+
+  y = drawKeyValue(doc, 'Photos Uploaded This Month', String(photoCount ? photoCount.count : 0), y);
+  y += 10;
+
+  // --- Teacher attendance and salary payment status ---
+  y = drawSectionHeading(doc, 'Teacher Attendance & Payment Status', y);
+
+  const teacherAttendance = await db.get(`
+    SELECT
+      COUNT(*)::int AS marked_days,
+      COUNT(*) FILTER (WHERE status = 'present')::int AS present_days,
+      COUNT(*) FILTER (WHERE status = 'absent')::int AS absent_days,
+      COUNT(*) FILTER (WHERE status = 'leave')::int AS leave_days
+    FROM teacher_attendance
+    WHERE kendra_id = ? AND attendance_date >= ? AND attendance_date < ?
+  `, [kendraId, monthStart, nextMonth]);
+  const attendance = teacherAttendance || {
+    marked_days: 0,
+    present_days: 0,
+    absent_days: 0,
+    leave_days: 0
+  };
+  y = drawKeyValue(
+    doc,
+    'Teacher Present Days / Attendance Marked',
+    attendance.present_days + ' / ' + attendance.marked_days + ' days',
+    y
+  );
+  y = drawKeyValue(doc, 'Absent Days', String(attendance.absent_days), y);
+  y = drawKeyValue(doc, 'Leave Days', String(attendance.leave_days), y);
 
   const salary = await db.all(`
     SELECT teacher_name, amount, payment_date, payment_mode, transaction_ref, status
     FROM salary_payments
     WHERE kendra_id = ? AND month = ? AND year = ?
+    ORDER BY teacher_name
   `, [kendraId, month, year]);
 
   if (salary.length > 0) {
@@ -517,24 +731,226 @@ async function generateKendraReport(doc, month, year, monthStart, nextMonth, ken
 
     y = drawTable(doc, startX, y, salHeaders, salRows, salColWidths);
   } else {
-    doc.font('Helvetica')
-      .fontSize(9)
-      .fillColor('#666666')
-      .text('No salary payment records for this period.', startX, y);
-    y += 20;
+    y = drawReportParagraph(doc, 'No salary payment records for this period.', y);
   }
 
-  // --- Photo Count ---
-  y = drawSectionHeading(doc, 'Photo Records', y);
-
-  const photoCount = await db.get(`
-    SELECT COUNT(*)::int AS count FROM kendra_photos
-    WHERE kendra_id = ? AND photo_date >= ? AND photo_date < ?
-  `, [kendraId, monthStart, nextMonth]);
-
-  y = drawKeyValue(doc, 'Photos Uploaded This Month', String(photoCount ? photoCount.count : 0), y);
+  if (y + 40 > doc.page.height - 40) {
+    doc.addPage();
+    y = 50;
+  }
 
   // Footer
+  y += 20;
+  drawHorizontalLine(doc, y, startX, startX + 495);
+  doc.font('Helvetica')
+    .fontSize(7)
+    .fillColor('#999999')
+    .text('This is a system-generated report from SRI MOURYA RURAL EDUCATION TRUST - Kalika Kendra Management System.',
+      startX, y + 5, { width: 495, align: 'center' });
+}
+
+async function drawMonthlyExpenseSection(doc, y, startX, month, year, monthStart, nextMonth) {
+  const teacherSalary = await db.get(`
+    SELECT
+      COALESCE(SUM(amount), 0)::float8 AS total,
+      COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)::float8 AS paid
+    FROM salary_payments WHERE month = ? AND year = ?
+  `, [month, year]);
+  const coordinatorSalary = await db.get(`
+    SELECT
+      COALESCE(SUM(amount), 0)::float8 AS total,
+      COALESCE(SUM(amount) FILTER (WHERE status = 'paid'), 0)::float8 AS paid
+    FROM coordinator_salaries WHERE month = ? AND year = ?
+  `, [month, year]);
+  // Salary-category expense rows are excluded; salaries come from the salary tables.
+  const categories = await db.all(`
+    SELECT category, COUNT(*)::int AS count, COALESCE(SUM(amount), 0)::float8 AS total
+    FROM expenses
+    WHERE date >= ? AND date < ? AND status <> 'rejected' AND category <> 'salary'
+    GROUP BY category
+    ORDER BY total DESC
+  `, [monthStart, nextMonth]);
+  const coordinators = await db.all(`
+    SELECT c.name, c.role, c.taluka, cs.amount::float8 AS amount, cs.status
+    FROM coordinator_salaries cs
+    JOIN coordinators c ON c.id = cs.coordinator_id
+    WHERE cs.month = ? AND cs.year = ?
+    ORDER BY c.name
+  `, [month, year]);
+
+  const otherTotal = categories.reduce((sum, c) => sum + c.total, 0);
+  const grandTotal = teacherSalary.total + coordinatorSalary.total + otherTotal;
+  const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+
+  y = drawSectionHeading(doc, 'Monthly Expense Summary', y);
+  const rows = [
+    ['Teacher Salary', formatCurrency(teacherSalary.total), formatCurrency(teacherSalary.paid), formatCurrency(teacherSalary.total - teacherSalary.paid)],
+    ['Coordinator Salary', formatCurrency(coordinatorSalary.total), formatCurrency(coordinatorSalary.paid), formatCurrency(coordinatorSalary.total - coordinatorSalary.paid)],
+    ...categories.map(c => [cap(c.category) + ' Expense (' + c.count + ')', formatCurrency(c.total), '-', '-']),
+    ['TOTAL MONTHLY EXPENSE', formatCurrency(grandTotal), '', '']
+  ];
+  y = drawTable(doc, startX, y, ['Expense Head', 'Amount', 'Paid', 'Pending'], rows, [195, 110, 95, 95]);
+
+  if (coordinators.length > 0) {
+    y = drawSectionHeading(doc, 'Coordinator Salary Details', y);
+    y = drawTable(
+      doc,
+      startX,
+      y,
+      ['Coordinator', 'Role', 'Taluka', 'Amount', 'Status'],
+      coordinators.map(c => [
+        c.name,
+        c.role === 'jilla_sayojak' ? 'Jilla Sayojak' : 'Taluka Sayojak',
+        c.taluka || '-',
+        formatCurrency(c.amount),
+        cap(c.status)
+      ]),
+      [130, 100, 85, 100, 80]
+    );
+  }
+  return y;
+}
+
+async function generateMonthlySummaryReport(doc, month, year, monthStart, nextMonth) {
+  const startX = doc.page.margins.left;
+  let y = drawTrustHeader(doc, 'All-Kendra Monthly Summary', month, year);
+
+  const kendras = await db.all(`
+    SELECT
+      k.id,
+      k.name,
+      k.teacher_name,
+      COUNT(DISTINCT s.id)::int AS student_count,
+      COALESCE((
+        SELECT SUM(e.amount)
+        FROM expenses e
+        WHERE e.kendra_id = k.id AND e.date >= ? AND e.date < ?
+      ), 0)::float8 AS monthly_expenses
+    FROM kalika_kendras k
+    LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
+    WHERE k.is_active = 1
+    GROUP BY k.id
+    ORDER BY k.name
+  `, [monthStart, nextMonth]);
+
+  const activeStudentCount = kendras.reduce((total, kendra) => total + Number(kendra.student_count || 0), 0);
+  y = drawSectionHeading(doc, 'Monthly Overview', y);
+  y = drawKeyValue(doc, 'Active Kendras', String(kendras.length), y);
+  y = drawKeyValue(doc, 'Active Students', String(activeStudentCount), y);
+  y += 10;
+
+  y = drawSectionHeading(doc, 'Kendra-wise Summary', y);
+  if (kendras.length > 0) {
+    const rows = kendras.map(kendra => [
+      kendra.name,
+      kendra.teacher_name || '-',
+      String(kendra.student_count),
+      formatCurrency(kendra.monthly_expenses)
+    ]);
+    y = drawTable(
+      doc,
+      startX,
+      y,
+      ['Kendra', 'Teacher', 'Students', 'Monthly Expenses'],
+      rows,
+      [170, 130, 75, 120]
+    );
+  } else {
+    y = drawReportParagraph(doc, 'No active Kendras were found.', y);
+  }
+
+  y = await drawMonthlyExpenseSection(doc, y, startX, month, year, monthStart, nextMonth);
+
+  y = await drawMonthlyLearningActivities(doc, y, startX, monthStart, nextMonth);
+
+  y = drawSectionHeading(doc, 'Photo Records', y);
+  const photoRecords = await db.all(`
+    SELECT k.name AS kendra_name, COUNT(kp.id)::int AS photo_count
+    FROM kalika_kendras k
+    LEFT JOIN kendra_photos kp
+      ON kp.kendra_id = k.id AND kp.photo_date >= ? AND kp.photo_date < ?
+    WHERE k.is_active = 1
+    GROUP BY k.id
+    ORDER BY k.name
+  `, [monthStart, nextMonth]);
+  if (photoRecords.length > 0) {
+    y = drawTable(
+      doc,
+      startX,
+      y,
+      ['Kendra', 'Photos Uploaded This Month'],
+      photoRecords.map(row => [row.kendra_name, String(row.photo_count)]),
+      [330, 165]
+    );
+  } else {
+    y = drawReportParagraph(doc, 'No photo records were found for this period.', y);
+  }
+
+  y = drawSectionHeading(doc, 'Teacher Attendance & Payment Status', y);
+  const attendanceRows = await db.all(`
+    SELECT
+      k.id,
+      k.name AS kendra_name,
+      k.teacher_name,
+      COUNT(ta.id)::int AS marked_days,
+      COUNT(ta.id) FILTER (WHERE ta.status = 'present')::int AS present_days,
+      COUNT(ta.id) FILTER (WHERE ta.status = 'absent')::int AS absent_days,
+      COUNT(ta.id) FILTER (WHERE ta.status = 'leave')::int AS leave_days
+    FROM kalika_kendras k
+    LEFT JOIN teacher_attendance ta
+      ON ta.kendra_id = k.id AND ta.attendance_date >= ? AND ta.attendance_date < ?
+    WHERE k.is_active = 1
+    GROUP BY k.id
+    ORDER BY k.name
+  `, [monthStart, nextMonth]);
+  const salaryPayments = await db.all(`
+    SELECT kendra_id, teacher_name, amount, status, signature_received
+    FROM salary_payments
+    WHERE month = ? AND year = ?
+    ORDER BY teacher_name
+  `, [month, year]);
+  const salaryByKendra = new Map();
+  for (const payment of salaryPayments) {
+    if (!salaryByKendra.has(payment.kendra_id)) salaryByKendra.set(payment.kendra_id, []);
+    salaryByKendra.get(payment.kendra_id).push(payment);
+  }
+
+  const attendancePaymentRows = attendanceRows.flatMap(row => {
+    const payments = salaryByKendra.get(row.id) || [];
+    const attendance = row.present_days + ' / ' + row.marked_days + ' days';
+    const attendanceValues = [
+      row.kendra_name,
+      row.teacher_name || '-',
+      attendance,
+      String(row.absent_days),
+      String(row.leave_days)
+    ];
+    if (payments.length === 0) return [[...attendanceValues, 'No record', '-', '-']];
+    return payments.map(payment => [
+      ...attendanceValues,
+      payment.status.charAt(0).toUpperCase() + payment.status.slice(1),
+      formatCurrency(payment.amount),
+      Number(payment.signature_received) ? 'Received' : 'Pending'
+    ]);
+  });
+
+  if (attendancePaymentRows.length > 0) {
+    y = drawTable(
+      doc,
+      startX,
+      y,
+      ['Kendra', 'Teacher', 'Present / Marked', 'Absent', 'Leave', 'Payment', 'Amount', 'Signature'],
+      attendancePaymentRows,
+      [80, 80, 80, 40, 35, 60, 60, 60]
+    );
+  } else {
+    y = drawReportParagraph(doc, 'No teacher attendance or payment records were found.', y);
+  }
+
+  if (y + 40 > doc.page.height - 40) {
+    doc.addPage();
+    y = 50;
+  }
   y += 20;
   drawHorizontalLine(doc, y, startX, startX + 495);
   doc.font('Helvetica')
@@ -706,226 +1122,6 @@ async function generateTrustOverviewReport(doc, month, year, monthStart, nextMon
 }
 
 // -------------------------------------------------------
-// Generate Expense Report PDF
-// -------------------------------------------------------
-async function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
-
-  // --- Expense Breakdown by Category ---
-  y = drawSectionHeading(doc, 'Expense Breakdown by Category', y);
-
-  const categoryBreakdown = await db.all(`
-    SELECT category,
-           COUNT(*)::int AS count,
-           COALESCE(SUM(amount), 0) AS total,
-           COALESCE(MIN(amount), 0) AS min_amount,
-           COALESCE(MAX(amount), 0) AS max_amount,
-           COALESCE(AVG(amount), 0) AS avg_amount
-    FROM expenses
-    WHERE date >= ? AND date < ?
-    GROUP BY category
-    ORDER BY total DESC
-  `, [monthStart, nextMonth]);
-
-  if (categoryBreakdown.length > 0) {
-    const catHeaders = ['Category', 'Transactions', 'Total', 'Min', 'Max', 'Average'];
-    const catColWidths = [90, 80, 85, 75, 75, 90];
-
-    const catRows = categoryBreakdown.map(c => [
-      c.category.charAt(0).toUpperCase() + c.category.slice(1),
-      String(c.count),
-      formatCurrency(c.total),
-      formatCurrency(c.min_amount),
-      formatCurrency(c.max_amount),
-      formatCurrency(c.avg_amount)
-    ]);
-
-    y = drawTable(doc, startX, y, catHeaders, catRows, catColWidths);
-
-    const totalExpenditure = categoryBreakdown.reduce((sum, c) => sum + c.total, 0);
-    doc.font('Helvetica-Bold')
-      .fontSize(10)
-      .fillColor('#2c3e50')
-      .text('Total Expenditure: ' + formatCurrency(totalExpenditure), startX, y);
-    y += 25;
-  } else {
-    doc.font('Helvetica')
-      .fontSize(9)
-      .fillColor('#666666')
-      .text('No expenses recorded for this period.', startX, y);
-    y += 20;
-  }
-
-  // --- Kendra-wise Expense Table ---
-  y = drawSectionHeading(doc, 'Kendra-wise Expenses', y);
-
-  const kendraExpenses = await db.all(`
-    SELECT
-      COALESCE(k.name, 'Trust / General') AS kendra_name,
-      e.category,
-      COALESCE(SUM(e.amount), 0) AS total
-    FROM expenses e
-    LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
-    WHERE e.date >= ? AND e.date < ?
-    GROUP BY e.kendra_id, k.name, e.category
-    ORDER BY kendra_name, e.category
-  `, [monthStart, nextMonth]);
-
-  if (kendraExpenses.length > 0) {
-    const kHeaders = ['Kendra', 'Category', 'Amount'];
-    const kColWidths = [200, 145, 150];
-
-    const kRows = kendraExpenses.map(k => [
-      k.kendra_name,
-      k.category.charAt(0).toUpperCase() + k.category.slice(1),
-      formatCurrency(k.total)
-    ]);
-
-    y = drawTable(doc, startX, y, kHeaders, kRows, kColWidths);
-  } else {
-    doc.font('Helvetica')
-      .fontSize(9)
-      .fillColor('#666666')
-      .text('No kendra-wise expense data for this period.', startX, y);
-    y += 20;
-  }
-
-  // --- Salary Payment Summary ---
-  y = drawSectionHeading(doc, 'Salary Payment Summary', y);
-
-  const salaryPayments = await db.all(`
-    SELECT
-      sp.teacher_name,
-      k.name AS kendra_name,
-      sp.amount,
-      sp.payment_date,
-      sp.payment_mode,
-      sp.transaction_ref,
-      sp.status
-    FROM salary_payments sp
-    LEFT JOIN kalika_kendras k ON sp.kendra_id = k.id
-    WHERE sp.month = ? AND sp.year = ?
-    ORDER BY k.name, sp.teacher_name
-  `, [month, year]);
-
-  if (salaryPayments.length > 0) {
-    const salHeaders = ['Teacher', 'Kendra', 'Amount', 'Mode', 'Reference', 'Status'];
-    const salColWidths = [100, 100, 75, 50, 95, 75];
-
-    const salRows = salaryPayments.map(s => [
-      s.teacher_name,
-      s.kendra_name || '-',
-      formatCurrency(s.amount),
-      s.payment_mode ? s.payment_mode.toUpperCase() : '-',
-      s.transaction_ref || '-',
-      s.status.charAt(0).toUpperCase() + s.status.slice(1)
-    ]);
-
-    y = drawTable(doc, startX, y, salHeaders, salRows, salColWidths);
-
-    // Salary status summary
-    const paidCount = salaryPayments.filter(s => s.status === 'paid').length;
-    const pendingCount = salaryPayments.filter(s => s.status === 'pending').length;
-    const partialCount = salaryPayments.filter(s => s.status === 'partial').length;
-    const totalSalary = salaryPayments.reduce((sum, s) => sum + s.amount, 0);
-    const paidAmount = salaryPayments
-      .filter(s => s.status === 'paid')
-      .reduce((sum, s) => sum + s.amount, 0);
-
-    y += 5;
-    y = drawKeyValue(doc, 'Paid', paidCount + ' teacher(s) - ' + formatCurrency(paidAmount), y);
-    y = drawKeyValue(doc, 'Pending', String(pendingCount) + ' teacher(s)', y);
-    if (partialCount > 0) {
-      y = drawKeyValue(doc, 'Partial', String(partialCount) + ' teacher(s)', y);
-    }
-    y = drawKeyValue(doc, 'Total Salary Outflow', formatCurrency(totalSalary), y);
-    y += 10;
-  } else {
-    doc.font('Helvetica')
-      .fontSize(9)
-      .fillColor('#666666')
-      .text('No salary payment records for this period.', startX, y);
-    y += 20;
-  }
-
-  // --- Voucher Reference Numbers ---
-  y = drawSectionHeading(doc, 'Voucher / Receipt References', y);
-
-  const vouchers = await db.all(`
-    SELECT
-      e.receipt_number,
-      e.category,
-      e.description,
-      e.amount,
-      e.date,
-      COALESCE(k.name, 'Trust / General') AS kendra_name
-    FROM expenses e
-    LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
-    WHERE e.date >= ? AND e.date < ? AND e.receipt_number IS NOT NULL AND e.receipt_number != ''
-    ORDER BY e.date
-  `, [monthStart, nextMonth]);
-
-  if (vouchers.length > 0) {
-    const vHeaders = ['Receipt No.', 'Kendra', 'Category', 'Description', 'Amount'];
-    const vColWidths = [90, 110, 75, 130, 90];
-
-    const vRows = vouchers.map(v => [
-      v.receipt_number,
-      v.kendra_name,
-      v.category.charAt(0).toUpperCase() + v.category.slice(1),
-      v.description || '-',
-      formatCurrency(v.amount)
-    ]);
-
-    y = drawTable(doc, startX, y, vHeaders, vRows, vColWidths);
-  } else {
-    doc.font('Helvetica')
-      .fontSize(9)
-      .fillColor('#666666')
-      .text('No voucher references available for this period.', startX, y);
-    y += 20;
-  }
-
-  // --- Total Expenditure Summary ---
-  y += 10;
-  if (y + 40 > doc.page.height - 60) {
-    doc.addPage();
-    y = 50;
-  }
-
-  const totalAll = await db.get(`
-    SELECT COALESCE(SUM(amount), 0) AS total FROM expenses
-    WHERE date >= ? AND date < ?
-  `, [monthStart, nextMonth]);
-
-  const totalSalaries = await db.get(`
-    SELECT COALESCE(SUM(amount), 0) AS total FROM salary_payments
-    WHERE month = ? AND year = ?
-  `, [month, year]);
-
-  drawHorizontalLine(doc, y, startX, startX + 495);
-  y += 8;
-
-  doc.font('Helvetica-Bold')
-    .fontSize(11)
-    .fillColor('#1a5276');
-
-  doc.text('Total Expense Transactions: ' + formatCurrency(totalAll.total), startX, y);
-  y += 18;
-  doc.text('Total Salary Payments: ' + formatCurrency(totalSalaries.total), startX, y);
-  y += 18;
-  doc.fontSize(12)
-    .text('Combined Total Expenditure: ' + formatCurrency(totalAll.total + totalSalaries.total), startX, y);
-  y += 25;
-
-  // Footer
-  drawHorizontalLine(doc, y, startX, startX + 495);
-  doc.font('Helvetica')
-    .fontSize(7)
-    .fillColor('#999999')
-    .text('This is a system-generated report from SRI MOURYA RURAL EDUCATION TRUST - Kalika Kendra Management System.',
-      startX, y + 5, { width: 495, align: 'center' });
-}
-
 // -------------------------------------------------------
 // 3. GET /monthly-data - Return monthly data as JSON
 // -------------------------------------------------------
@@ -1023,12 +1219,14 @@ router.get('/history', async (req, res) => {
     const enhancedReports = reports.map(r => ({
       ...r,
       month_name: MONTH_NAMES[r.month] || r.month,
-      report_type_display: r.report_type === 'trust'
-        ? 'Trust Overview'
+      report_type_display: r.report_type === 'monthly-summary'
+        ? 'Monthly Summary'
+        : r.report_type === 'trust'
+          ? 'Trust Overview'
         : r.report_type === 'kendra'
           ? 'Kendra Report'
           : r.report_type === 'expense'
-            ? 'Expense Report'
+            ? 'Archived Report'
             : r.report_type
     }));
 

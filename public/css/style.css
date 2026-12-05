@@ -41,6 +41,28 @@ body {
   font-weight: 500;
   transition: color 0.2s;
 }
+@media (min-width: 1200px) {
+  .navbar .nav-link {
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+}
+/* Typical laptop widths: compact the menu so everything fits on one row */
+@media (min-width: 1200px) and (max-width: 1599.98px) {
+  .navbar .container-fluid { padding-left: 0.75rem; padding-right: 0.75rem; }
+  .navbar-brand { font-size: 1rem; margin-right: 0.5rem; }
+  .navbar-brand .fs-4 { font-size: 1.1rem !important; }
+  .navbar .nav-link {
+    padding-left: 0.35rem;
+    padding-right: 0.35rem;
+    font-size: 0.82rem;
+  }
+  .navbar .nav-link i { margin-right: 0.2rem !important; }
+  .navbar .btn-sm { padding: 0.2rem 0.5rem; font-size: 0.8rem; }
+  .navbar .nav-username { display: none; }
+}
 .navbar .nav-link:hover,
 .navbar .nav-link.active {
   color: #ffffff !important;

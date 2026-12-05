@@ -24,17 +24,22 @@
 
 <% if (typeof user !== 'undefined' && user) { %>
 <!-- Navigation Bar -->
-<nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background: linear-gradient(135deg, #1a6b3c, #2d8b55);">
+<nav class="navbar navbar-expand-xl navbar-dark shadow-sm" style="background: linear-gradient(135deg, #1a6b3c, #2d8b55);">
     <div class="container-fluid">
         <a class="navbar-brand fw-bold d-flex align-items-center" href="<%= homePath %>">
             <span class="fs-4 me-2">&#127979;</span>
             <span>SRI MOURYA TRUST</span>
         </a>
 
-        <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
-                aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-        </button>
+        <div class="d-flex align-items-center ms-auto order-xl-last">
+            <a class="btn btn-outline-light btn-sm me-2 d-xl-none" href="/auth/logout" title="Logout">
+                <i class="fas fa-sign-out-alt me-1"></i> Logout
+            </a>
+            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
+                    aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+        </div>
 
         <div class="collapse navbar-collapse" id="mainNavbar">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
@@ -164,18 +169,18 @@
                 <% } %>
             </ul>
 
-            <ul class="navbar-nav ms-auto mb-2 mb-lg-0 align-items-center">
+            <ul class="navbar-nav ms-auto mb-2 mb-xl-0 align-items-xl-center flex-shrink-0">
                 <li class="nav-item me-2">
-                    <span class="nav-link text-light opacity-75">
-                        <i class="fas fa-user-circle me-1"></i> <%= user.full_name || user.username %>
+                    <span class="nav-link text-light opacity-75 text-nowrap" title="<%= user.full_name || user.username %>">
+                        <i class="fas fa-user-circle me-1"></i> <span class="nav-username"><%= user.full_name || user.username %></span>
                     </span>
                 </li>
                 <li class="nav-item me-2">
                     <a class="nav-link" href="/auth/change-password" title="Change Password">
-                        <i class="fas fa-key"></i> <span class="d-lg-none ms-1">Change Password</span>
+                        <i class="fas fa-key"></i> <span class="d-xl-none ms-1">Change Password</span>
                     </a>
                 </li>
-                <li class="nav-item">
+                <li class="nav-item d-none d-xl-block">
                     <a class="btn btn-outline-light btn-sm" href="/auth/logout">
                         <i class="fas fa-sign-out-alt me-1"></i> Logout
                     </a>
