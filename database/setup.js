@@ -11,6 +11,7 @@
 const path = require('path');
 const Database = require('better-sqlite3');
 const bcrypt = require('bcryptjs');
+const teacherList = require('./teacher-list');
 
 const DB_PATH = path.join(__dirname, 'sri_mourya.db');
 
@@ -342,52 +343,43 @@ function seedData(db) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  const kendra1Id = insertKendra.run(
-    'Kalika Kendra - Hirebaganal',
-    'Hirebaganal',
-    'Saundatti',
-    'Belagavi',
-    'Karnataka',
-    '9876543210',
-    'Smt. Lakshmi Patil',
-    '9876543210',
-    'lakshmipatil@upi',
-    'Karnataka Gramin Bank',
-    'Lakshmi R Patil',
-    1
-  ).lastInsertRowid;
-
-  const kendra2Id = insertKendra.run(
-    'Kalika Kendra - Honnalli',
-    'Honnalli',
-    'Mudhol',
-    'Bagalkot',
-    'Karnataka',
-    '9123456780',
-    'Sri. Basavaraj Kumbar',
-    '9123456780',
-    'basavaraj.kumbar@upi',
-    'State Bank of India',
-    'Basavaraj S Kumbar',
-    1
-  ).lastInsertRowid;
-
-  // --- Teacher users for each kendra ---
-  db.prepare(`
+  const insertTeacher = db.prepare(`
     INSERT INTO users (username, password, full_name, role, kendra_id)
     VALUES (?, ?, ?, ?, ?)
-  `).run('lakshmi.patil', bcrypt.hashSync('teacher123', 10), 'Smt. Lakshmi Patil', 'teacher', kendra1Id);
-
-  db.prepare(`
-    INSERT INTO users (username, password, full_name, role, kendra_id)
-    VALUES (?, ?, ?, ?, ?)
-  `).run('basavaraj.kumbar', bcrypt.hashSync('teacher123', 10), 'Sri. Basavaraj Kumbar', 'teacher', kendra2Id);
+  `);
+  const kendraIds = [];
+  for (const teacher of teacherList) {
+    const result = insertKendra.run(
+      `Kalika Kendra - ${teacher.village}`,
+      teacher.village,
+      teacher.taluka,
+      teacher.district,
+      'Karnataka',
+      null,
+      teacher.name,
+      null,
+      null,
+      null,
+      null,
+      1
+    );
+    const kendraId = result.lastInsertRowid;
+    kendraIds.push(kendraId);
+    insertTeacher.run(
+      teacher.username,
+      bcrypt.hashSync(`${teacher.name}@123`, 10),
+      teacher.name,
+      'teacher',
+      kendraId
+    );
+  }
+  const [kendra1Id, kendra2Id] = kendraIds;
 
   // --- Sample Member user (can submit expenses) ---
   db.prepare(`
     INSERT INTO users (username, password, full_name, role, kendra_id)
     VALUES (?, ?, ?, ?, ?)
-  `).run('harish.member', bcrypt.hashSync('member123', 10), 'Harish Kumar', 'member', kendra1Id);
+  `).run('santosh', bcrypt.hashSync('santosh@123', 10), 'Harish Kumar', 'member', kendra1Id);
 
   // --- Sample Viewer user (read-only access) ---
   db.prepare(`
@@ -395,7 +387,7 @@ function seedData(db) {
     VALUES (?, ?, ?, ?, ?)
   `).run('viewer.user', bcrypt.hashSync('viewer123', 10), 'Viewer Account', 'viewer', null);
 
-  // --- Sample Students for Kendra 1 (Hirebaganal) ---
+  // --- Sample Students for Kendra 1 ---
   const insertStudent = db.prepare(`
     INSERT INTO students (kendra_id, name, father_name, mother_name, class, age, gender, enrollment_date, is_active)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -408,7 +400,7 @@ function seedData(db) {
     [kendra1Id, 'Ravi Halli',       'Ningappa Halli',     'Gangamma Halli',    '3rd',   8, 'male',   '2026-07-01', 1],
   ];
 
-  // --- Sample Students for Kendra 2 (Honnalli) ---
+  // --- Sample Students for Kendra 2 ---
   const k2Students = [
     [kendra2Id, 'Anjali Meti',      'Siddappa Meti',      'Parvati Meti',      '5th',  10, 'female', '2026-06-10', 1],
     [kendra2Id, 'Suresh Badiger',   'Hanumant Badiger',   'Yellamma Badiger',  '4th',   9, 'male',   '2026-06-10', 1],
@@ -489,15 +481,15 @@ function seedData(db) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  insertSalary.run(kendra1Id, 'Smt. Lakshmi Patil',     10, 2026, 8000.00, '2026-10-31', 'upi',  'UPI-20261031-001', 'paid', 1);
-  insertSalary.run(kendra2Id, 'Sri. Basavaraj Kumbar',   10, 2026, 8000.00, '2026-10-31', 'bank', 'NEFT-20261031-002', 'paid', 1);
+  insertSalary.run(kendra1Id, 'Sudharani', 10, 2026, 8000.00, '2026-10-31', 'upi', 'UPI-20261031-001', 'paid', 1);
+  insertSalary.run(kendra2Id, 'Renuka', 10, 2026, 8000.00, '2026-10-31', 'bank', 'NEFT-20261031-002', 'paid', 1);
 
   console.log('Seed data inserted:');
   console.log('  - 1 admin user (username: admin, password: admin123)');
-  console.log('  - 1 member user (username: harish.member, password: member123)');
+  console.log('  - 1 member user (username: santosh, password: santosh@123)');
   console.log('  - 1 viewer user (username: viewer.user, password: viewer123)');
-  console.log('  - 2 teacher users');
-  console.log('  - 2 Kalika Kendras');
+  console.log(`  - ${teacherList.length} teacher users`);
+  console.log(`  - ${teacherList.length} Kalika Kendras`);
   console.log('  - 8 students (4 per kendra)');
   console.log('  - 8 performance records');
   console.log('  - 6 expense records');

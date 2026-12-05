@@ -100,8 +100,7 @@ http://localhost:3000
 | Role | Username | Password |
 |------|----------|----------|
 | Admin | `admin` | `admin123` |
-| Teacher (Hirebaganal) | `teacher1` | `teacher123` |
-| Teacher (Honnalli) | `teacher2` | `teacher123` |
+| Teachers (33 accounts) | See [teacher login credentials](./MEMBER_EXPENSE_WORKFLOW.md#teacher-login-credentials) | Name followed by `@123` |
 
 > ⚠️ **Important**: Change the default passwords after first login!
 

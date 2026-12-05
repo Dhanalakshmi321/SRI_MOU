@@ -8,6 +8,7 @@
 
 const bcrypt = require('bcryptjs');
 const db = require('./db');
+const teacherList = require('./teacher-list');
 
 const NOW = "to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')";
 const TODAY = "to_char(current_date, 'YYYY-MM-DD')";
@@ -274,22 +275,21 @@ async function seedData() {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING id`;
 
-  const kendra1Id = (await db.get(insertKendra, [
-    'Kalika Kendra - Hirebaganal', 'Hirebaganal', 'Saundatti', 'Belagavi', 'Karnataka',
-    '9876543210', 'Smt. Lakshmi Patil', '9876543210', 'lakshmipatil@upi',
-    'Karnataka Gramin Bank', 'Lakshmi R Patil', 1
-  ])).id;
-
-  const kendra2Id = (await db.get(insertKendra, [
-    'Kalika Kendra - Honnalli', 'Honnalli', 'Mudhol', 'Bagalkot', 'Karnataka',
-    '9123456780', 'Sri. Basavaraj Kumbar', '9123456780', 'basavaraj.kumbar@upi',
-    'State Bank of India', 'Basavaraj S Kumbar', 1
-  ])).id;
-
   const insertUser = 'INSERT INTO users (username, password, full_name, role, kendra_id) VALUES (?, ?, ?, ?, ?)';
-  await db.run(insertUser, ['lakshmi.patil', bcrypt.hashSync('teacher123', 10), 'Smt. Lakshmi Patil', 'teacher', kendra1Id]);
-  await db.run(insertUser, ['basavaraj.kumbar', bcrypt.hashSync('teacher123', 10), 'Sri. Basavaraj Kumbar', 'teacher', kendra2Id]);
-  await db.run(insertUser, ['harish.member', bcrypt.hashSync('member123', 10), 'Harish Kumar', 'member', kendra1Id]);
+  const kendraIds = [];
+  for (const teacher of teacherList) {
+    const kendra = await db.get(insertKendra, [
+      `Kalika Kendra - ${teacher.village}`, teacher.village, teacher.taluka, teacher.district,
+      'Karnataka', null, teacher.name, null, null, null, null, 1
+    ]);
+    kendraIds.push(kendra.id);
+    await db.run(insertUser, [
+      teacher.username, bcrypt.hashSync(`${teacher.name}@123`, 10), teacher.name, 'teacher', kendra.id
+    ]);
+  }
+  const [kendra1Id, kendra2Id] = kendraIds;
+
+  await db.run(insertUser, ['santosh', bcrypt.hashSync('santosh@123', 10), 'Harish Kumar', 'member', kendra1Id]);
   await db.run(insertUser, ['viewer.user', bcrypt.hashSync('viewer123', 10), 'Viewer Account', 'viewer', null]);
 
   const insertStudent = `

@@ -158,20 +158,55 @@ Admin
 └─ Role: admin
 
 Member (NEW)
-├─ Username: harish.member
-├─ Password: member123
+├─ Username: santosh
+├─ Password: santosh@123
 └─ Role: member
-
-Teacher
-├─ Username: lakshmi.patil
-├─ Password: teacher123
-└─ Role: teacher
 
 Viewer (NEW)
 ├─ Username: viewer.user
 ├─ Password: viewer123
 └─ Role: viewer
 ```
+
+### Teacher Login Credentials
+
+Each teacher account uses the listed name followed by `@123` as its password. Usernames are lowercase; repeated names include the village to keep them unique.
+
+| Name | Village | Username | Password |
+|---|---|---|---|
+| Sudharani | Kolliwad | `sudharani` | `Sudharani@123` |
+| Renuka | Valmiki Station | `renuka` | `Renuka@123` |
+| Kasturi | Yadgir Station | `kasturi` | `Kasturi@123` |
+| Pushpa | Mudnar | `pushpa` | `Pushpa@123` |
+| Anu | K. Hosalli | `anu` | `Anu@123` |
+| Sunandamma | Ramasamudra | `sunandamma` | `Sunandamma@123` |
+| Akka Mahadevi | Yadalli | `akka.mahadevi` | `Akka Mahadevi@123` |
+| Bhagyashree | Mundargi | `bhagyashree.mundargi` | `Bhagyashree@123` |
+| Kashyamma | Keshapura | `kashyamma` | `Kashyamma@123` |
+| Gangamma | Koylur | `gangamma` | `Gangamma@123` |
+| Jyoti | Mailapur | `jyoti` | `Jyoti@123` |
+| Bhumika | Arikere | `bhumika` | `Bhumika@123` |
+| Ningamma | Belagera | `ningamma` | `Ningamma@123` |
+| Vishalakshi | Unsungi Nagar | `vishalakshi` | `Vishalakshi@123` |
+| Ganga | Balas | `ganga` | `Ganga@123` |
+| Pavitra | Sadab | `pavitra.sadab` | `Pavitra@123` |
+| Lakshmi | Isaqur | `lakshmi` | `Lakshmi@123` |
+| Gurudevi | Hagaratagi | `gurudevi` | `Gurudevi@123` |
+| Vidyavathi | Kamanatagi | `vidyavathi` | `Vidyavathi@123` |
+| Annapurna | Banahatti | `annapurna` | `Annapurna@123` |
+| Basamma | Gundalgarh | `basamma` | `Basamma@123` |
+| Sujata | Srinivaspur | `sujata` | `Sujata@123` |
+| Bhavani | Yampad | `bhavani` | `Bhavani@123` |
+| Pavitra | Tatalgera | `pavitra.tatalgera` | `Pavitra@123` |
+| Sharada Devi | Ilhari | `sharada.devi` | `Sharada Devi@123` |
+| Ankita | Nasalwai | `ankita` | `Ankita@123` |
+| Shweta | Surpur Nagar | `shweta` | `Shweta@123` |
+| Ramo | Parasanalli | `ramo` | `Ramo@123` |
+| Rayappa | Parsanalli | `rayappa` | `Rayappa@123` |
+| Bhudevi | Guttepet | `bhudevi` | `Bhudevi@123` |
+| Bhagyashree | Gurusangi | `bhagyashree.gurusangi` | `Bhagyashree@123` |
+| Sujatha | Naikal | `sujatha` | `Sujatha@123` |
+| Marappa | Bevanalli | `marappa` | `Marappa@123` |
 
 coordinator
 ├─ Username: Jilla_Sayojak
@@ -338,7 +373,7 @@ npm start
 
 ### Step 3: Test Workflow
 
-**As Member (harish.member):**
+**As Member (santosh):**
 1. Login with credentials
 2. Go to Finance → Submit New Expense
 3. Fill in test expense details
