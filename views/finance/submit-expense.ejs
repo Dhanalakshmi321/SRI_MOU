@@ -1,0 +1,139 @@
+<%- include('../partials/header') %>
+
+<div class="container my-5">
+  <div class="row">
+    <div class="col-md-8 offset-md-2">
+      <div class="card shadow-sm">
+        <div class="card-header bg-primary text-white">
+          <h4 class="mb-0">
+            <i class="fas fa-file-invoice-dollar"></i> Submit Expense for Approval
+          </h4>
+        </div>
+        <div class="card-body">
+          <!-- Instructions -->
+          <div class="alert alert-info">
+            <strong>How it works:</strong>
+            <ul class="mb-0">
+              <li>Fill in the expense details below</li>
+              <li>Upload the voucher/receipt image as proof</li>
+              <li>Submit for admin review</li>
+              <li>Admin will approve, reject, or request corrections</li>
+              <li>Track status in "My Submissions"</li>
+            </ul>
+          </div>
+
+          <!-- Form -->
+          <form method="POST" action="/finance/submit-expense" enctype="multipart/form-data">
+            <!-- Kendra Selection -->
+            <div class="mb-3">
+              <label for="kendra_id" class="form-label">
+                <i class="fas fa-map-marker-alt"></i> Kendra <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" id="kendra_id" name="kendra_id" required>
+                <option value="">-- Select Kendra --</option>
+                <% kendras.forEach(kendra => { %>
+                  <option value="<%= kendra.id %>"><%= kendra.name %></option>
+                <% }); %>
+              </select>
+              <small class="text-muted">Select the kendra related to this expense</small>
+            </div>
+
+            <!-- Category Selection -->
+            <div class="mb-3">
+              <label for="category" class="form-label">
+                <i class="fas fa-tag"></i> Category <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" id="category" name="category" required>
+                <option value="">-- Select Category --</option>
+                <option value="salary">Salary Payment</option>
+                <option value="travel">Travel Expenses</option>
+                <option value="food">Food & Beverages</option>
+                <option value="stationery">Stationery & Supplies</option>
+                <option value="resources">Resources & Materials</option>
+                <option value="meeting">Meeting Expenses</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+
+            <!-- Description -->
+            <div class="mb-3">
+              <label for="description" class="form-label">
+                <i class="fas fa-align-left"></i> Description <span class="text-danger">*</span>
+              </label>
+              <textarea class="form-control" id="description" name="description" rows="3" 
+                        placeholder="Brief description of the expense..." required></textarea>
+              <small class="text-muted">What was this expense for?</small>
+            </div>
+
+            <!-- Amount -->
+            <div class="mb-3">
+              <label for="amount" class="form-label">
+                <i class="fas fa-rupee-sign"></i> Amount <span class="text-danger">*</span>
+              </label>
+              <input type="number" class="form-control" id="amount" name="amount" 
+                     placeholder="0.00" step="0.01" min="0" required>
+              <small class="text-muted">Enter amount in rupees</small>
+            </div>
+
+            <!-- Date -->
+            <div class="mb-3">
+              <label for="date" class="form-label">
+                <i class="fas fa-calendar-alt"></i> Date <span class="text-danger">*</span>
+              </label>
+              <input type="date" class="form-control" id="date" name="date" required>
+              <small class="text-muted">When was this expense incurred?</small>
+            </div>
+
+            <!-- Receipt Number -->
+            <div class="mb-3">
+              <label for="receipt_number" class="form-label">
+                <i class="fas fa-receipt"></i> Receipt Number
+              </label>
+              <input type="text" class="form-control" id="receipt_number" name="receipt_number" 
+                     placeholder="e.g., REC-2026-001">
+              <small class="text-muted">Reference number from receipt (optional)</small>
+            </div>
+
+            <!-- Voucher Upload -->
+            <div class="mb-3">
+              <label for="voucher_image" class="form-label">
+                <i class="fas fa-image"></i> Voucher/Receipt Image <span class="text-danger">*</span>
+              </label>
+              <input type="file" class="form-control" id="voucher_image" name="voucher_image" 
+                     accept="image/*,.pdf" required>
+              <small class="text-muted">Upload receipt/voucher image (JPG, PNG, PDF max 5MB)</small>
+            </div>
+
+            <!-- Buttons -->
+            <div class="mb-3">
+              <button type="submit" class="btn btn-success">
+                <i class="fas fa-paper-plane"></i> Submit for Approval
+              </button>
+              <a href="/finance/my-submissions" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Back to My Submissions
+              </a>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Tips Card -->
+      <div class="card mt-4 border-info">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="fas fa-lightbulb text-warning"></i> Tips for Submission</h5>
+        </div>
+        <div class="card-body">
+          <ul>
+            <li><strong>Clear Receipt:</strong> Upload a clear, legible image of receipt/voucher</li>
+            <li><strong>Accurate Amount:</strong> Ensure amount matches the receipt</li>
+            <li><strong>Valid Date:</strong> Date should match receipt date</li>
+            <li><strong>Good Description:</strong> Help admin understand the expense purpose</li>
+            <li><strong>Check Status:</strong> Review "My Submissions" to track approval status</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

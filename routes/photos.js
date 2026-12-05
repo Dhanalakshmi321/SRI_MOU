@@ -2,38 +2,18 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
-const db = require('../database/setup');
+const crypto = require('crypto');
+const db = require('../database/db');
 const { ensureAuthenticated, ensureAdmin, ensureTeacherOrAdmin } = require('../middleware/auth');
+const { uploadToStorage, deleteFromStorage, objectPathFromUrl } = require('../lib/storage');
+
+const PHOTO_BUCKET = 'kendra-photos';
 
 // ---------------------------------------------------------------------------
-// Upload directory
+// Multer – kendra photos (up to 5 images), kept in memory and sent to Supabase
 // ---------------------------------------------------------------------------
-const kendraPhotosDir = path.join(__dirname, '..', 'public', 'uploads', 'kendra-photos');
-
-if (!fs.existsSync(kendraPhotosDir)) {
-  fs.mkdirSync(kendraPhotosDir, { recursive: true });
-}
-
-// ---------------------------------------------------------------------------
-// Multer – kendra photos (up to 5 images)
-// Naming: kendra-{id}-{date}-{timestamp}.{ext}
-// ---------------------------------------------------------------------------
-const kendraPhotoStorage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, kendraPhotosDir);
-  },
-  filename: function (req, file, cb) {
-    var kendraId  = req.body.kendra_id || 'unknown';
-    var photoDate = req.body.photo_date || new Date().toISOString().split('T')[0];
-    var timestamp = Date.now();
-    var ext       = path.extname(file.originalname).toLowerCase();
-    cb(null, 'kendra-' + kendraId + '-' + photoDate + '-' + timestamp + ext);
-  }
-});
-
 const uploadKendraPhotos = multer({
-  storage: kendraPhotoStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB per file
   fileFilter: function (req, file, cb) {
     var allowed = /jpeg|jpg|png|gif|webp/;
@@ -55,16 +35,16 @@ router.use(ensureAuthenticated);
 // ---------------------------------------------------------------------------
 // 1. GET / – Gallery view with filters (?kendra_id, ?date, ?days)
 // ---------------------------------------------------------------------------
-router.get('/', function (req, res) {
+router.get('/', async function (req, res) {
   try {
     var kendraIdFilter = req.query.kendra_id;
     var dateFilter     = req.query.date;
     var daysFilter     = req.query.days;
 
     // Fetch all active kendras for the dropdown
-    var kendras = db.prepare(
+    var kendras = await db.all(
       'SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
-    ).all();
+    );
 
     var query = `
       SELECT p.*, k.name AS kendra_name
@@ -98,8 +78,7 @@ router.get('/', function (req, res) {
 
     query += ' ORDER BY p.photo_date DESC, p.created_at DESC';
 
-    var stmt = db.prepare(query);
-    var photos = stmt.all.apply(stmt, params);
+    var photos = await db.all(query, params);
 
     res.render('photos/gallery', {
       photos: photos,
@@ -120,19 +99,20 @@ router.get('/', function (req, res) {
 // ---------------------------------------------------------------------------
 // 2. GET /upload – Upload form (teacher or admin)
 // ---------------------------------------------------------------------------
-router.get('/upload', ensureTeacherOrAdmin, function (req, res) {
+router.get('/upload', ensureTeacherOrAdmin, async function (req, res) {
   try {
     var kendras;
     if (req.session.user.role === 'teacher') {
       // Teachers see only their assigned kendra
-      kendras = db.prepare(
-        'SELECT id, name FROM kalika_kendras WHERE id = ? AND is_active = 1'
-      ).all(req.session.user.kendra_id);
+      kendras = await db.all(
+        'SELECT id, name FROM kalika_kendras WHERE id = ? AND is_active = 1',
+        [req.session.user.kendra_id]
+      );
     } else {
       // Admins see all kendras
-      kendras = db.prepare(
+      kendras = await db.all(
         'SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
-      ).all();
+      );
     }
 
     res.render('photos/upload', { kendras: kendras });
@@ -147,7 +127,7 @@ router.get('/upload', ensureTeacherOrAdmin, function (req, res) {
 // 3. POST /upload – Upload kendra photos (up to 5 at once)
 // ---------------------------------------------------------------------------
 router.post('/upload', ensureTeacherOrAdmin, function (req, res) {
-  uploadKendraPhotos(req, res, function (err) {
+  uploadKendraPhotos(req, res, async function (err) {
     if (err) {
       console.error('Kendra photo upload error:', err.message);
       req.flash('error', 'Photo upload failed: ' + err.message);
@@ -165,19 +145,22 @@ router.post('/upload', ensureTeacherOrAdmin, function (req, res) {
       var caption    = req.body.caption || null;
       var uploadedBy = req.session.user.full_name;
 
-      var insertPhoto = db.prepare(`
-        INSERT INTO kendra_photos (kendra_id, photo_path, caption, photo_date, uploaded_by)
-        VALUES (?, ?, ?, ?, ?)
-      `);
+      var photoUrls = [];
+      for (const file of req.files) {
+        var ext = path.extname(file.originalname).toLowerCase();
+        var objectPath = 'kendra-' + kendraId + '-' + photoDate + '-' + Date.now() + '-' +
+          crypto.randomBytes(6).toString('hex') + ext;
+        photoUrls.push(await uploadToStorage(PHOTO_BUCKET, objectPath, file.buffer, file.mimetype));
+      }
 
-      var insertAll = db.transaction(function (files) {
-        for (var i = 0; i < files.length; i++) {
-          var photoPath = '/uploads/kendra-photos/' + files[i].filename;
-          insertPhoto.run(kendraId, photoPath, caption, photoDate, uploadedBy);
+      await db.transaction(async function (tx) {
+        for (const photoUrl of photoUrls) {
+          await tx.run(
+            'INSERT INTO kendra_photos (kendra_id, photo_path, caption, photo_date, uploaded_by) VALUES (?, ?, ?, ?, ?)',
+            [kendraId, photoUrl, caption, photoDate, uploadedBy]
+          );
         }
       });
-
-      insertAll(req.files);
 
       req.flash('success', req.files.length + ' photo(s) uploaded successfully');
     } catch (dbErr) {
@@ -192,11 +175,12 @@ router.post('/upload', ensureTeacherOrAdmin, function (req, res) {
 // ---------------------------------------------------------------------------
 // 4. GET /kendra/:kendraId – Photos for a specific kendra (?month, ?year)
 // ---------------------------------------------------------------------------
-router.get('/kendra/:kendraId', function (req, res) {
+router.get('/kendra/:kendraId', async function (req, res) {
   try {
-    var kendra = db.prepare(
-      'SELECT id, name FROM kalika_kendras WHERE id = ?'
-    ).get(req.params.kendraId);
+    var kendra = await db.get(
+      'SELECT id, name FROM kalika_kendras WHERE id = ?',
+      [req.params.kendraId]
+    );
 
     if (!kendra) {
       req.flash('error', 'Kendra not found');
@@ -210,17 +194,16 @@ router.get('/kendra/:kendraId', function (req, res) {
     var params = [req.params.kendraId];
 
     if (month && year) {
-      query += " AND strftime('%m', photo_date) = ? AND strftime('%Y', photo_date) = ?";
+      query += " AND substr(photo_date, 6, 2) = ? AND substr(photo_date, 1, 4) = ?";
       params.push(String(month).padStart(2, '0'), String(year));
     } else if (year) {
-      query += " AND strftime('%Y', photo_date) = ?";
+      query += " AND substr(photo_date, 1, 4) = ?";
       params.push(String(year));
     }
 
     query += ' ORDER BY photo_date DESC, created_at DESC';
 
-    var stmt = db.prepare(query);
-    var photos = stmt.all.apply(stmt, params);
+    var photos = await db.all(query, params);
 
     res.render('photos/kendra-photos', {
       kendra: kendra,
@@ -237,9 +220,9 @@ router.get('/kendra/:kendraId', function (req, res) {
 // ---------------------------------------------------------------------------
 // 5. POST /:id/delete – Delete photo (admin or teacher who uploaded)
 // ---------------------------------------------------------------------------
-router.post('/:id/delete', function (req, res) {
+router.post('/:id/delete', async function (req, res) {
   try {
-    var photo = db.prepare('SELECT * FROM kendra_photos WHERE id = ?').get(req.params.id);
+    var photo = await db.get('SELECT * FROM kendra_photos WHERE id = ?', [req.params.id]);
 
     if (!photo) {
       req.flash('error', 'Photo not found');
@@ -255,13 +238,13 @@ router.post('/:id/delete', function (req, res) {
       return res.redirect('back');
     }
 
-    // Remove file from disk
-    var filePath = path.join(__dirname, '..', 'public', photo.photo_path);
-    if (fs.existsSync(filePath)) {
-      fs.unlinkSync(filePath);
+    // Remove file from Supabase Storage
+    var objectPath = objectPathFromUrl(PHOTO_BUCKET, photo.photo_path);
+    if (objectPath) {
+      await deleteFromStorage(PHOTO_BUCKET, objectPath);
     }
 
-    db.prepare('DELETE FROM kendra_photos WHERE id = ?').run(req.params.id);
+    await db.run('DELETE FROM kendra_photos WHERE id = ?', [req.params.id]);
     req.flash('success', 'Photo deleted successfully');
   } catch (err) {
     console.error('Delete kendra photo error:', err.message);
@@ -274,19 +257,19 @@ router.post('/:id/delete', function (req, res) {
 // ---------------------------------------------------------------------------
 // 6. GET /backup-info – Info about photos older than 30 days
 // ---------------------------------------------------------------------------
-router.get('/backup-info', function (req, res) {
+router.get('/backup-info', async function (req, res) {
   try {
     var cutoff = new Date();
     cutoff.setDate(cutoff.getDate() - 30);
     var cutoffStr = cutoff.toISOString().split('T')[0];
 
-    var oldPhotos = db.prepare(`
+    var oldPhotos = await db.all(`
       SELECT p.*, k.name AS kendra_name
       FROM kendra_photos p
       LEFT JOIN kalika_kendras k ON p.kendra_id = k.id
       WHERE p.photo_date < ?
       ORDER BY p.photo_date ASC
-    `).all(cutoffStr);
+    `, [cutoffStr]);
 
     // Group photos by kendra for display
     var grouped = {};

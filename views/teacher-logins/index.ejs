@@ -1,0 +1,96 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h2 class="mb-2 mb-md-0">Teacher Logins</h2>
+  </div>
+
+  <% const withoutLogin = kendras.filter(k => !k.login_id); %>
+
+  <% if (withoutLogin.length > 0) { %>
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white">
+        <h5 class="mb-0"><i class="bi bi-person-plus me-2"></i>Create Teacher Login</h5>
+      </div>
+      <div class="card-body">
+        <form method="POST" action="/teacher-logins">
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <label for="kendra_id" class="form-label">Kendra <span class="text-danger">*</span></label>
+              <select class="form-select" id="kendra_id" name="kendra_id" required>
+                <option value="">Select Kendra</option>
+                <% withoutLogin.forEach(function(k) { %>
+                  <option value="<%= k.id %>"><%= k.name %> (<%= k.taluka %>)</option>
+                <% }); %>
+              </select>
+            </div>
+            <div class="col-12 col-md-4">
+              <label for="username" class="form-label">Username <span class="text-danger">*</span></label>
+              <input type="text" class="form-control" id="username" name="username" required autocomplete="off">
+            </div>
+            <div class="col-12 col-md-4">
+              <label for="password" class="form-label">Password <span class="text-danger">*</span></label>
+              <input type="password" class="form-control" id="password" name="password" minlength="6" required autocomplete="new-password">
+              <div class="form-text">At least 6 characters.</div>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary mt-3">
+            <i class="bi bi-check-circle me-1"></i> Create Login
+          </button>
+        </form>
+      </div>
+    </div>
+  <% } %>
+
+  <div class="card shadow-sm">
+    <div class="card-header bg-white">
+      <h5 class="mb-0"><i class="bi bi-people me-2"></i>Kendra Teachers</h5>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Kendra</th>
+            <th>Taluka</th>
+            <th>Teacher</th>
+            <th>Login Username</th>
+            <th class="text-end">Reset Password</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% if (kendras.length === 0) { %>
+            <tr><td colspan="5" class="text-center text-muted py-4">No kendras in your scope.</td></tr>
+          <% } %>
+          <% kendras.forEach(function(k) { %>
+            <tr>
+              <td class="fw-semibold"><%= k.name %></td>
+              <td><%= k.taluka || '-' %></td>
+              <td><%= k.teacher_name || '-' %></td>
+              <td>
+                <% if (k.login_id) { %>
+                  <span class="badge bg-success"><%= k.login_username %></span>
+                <% } else { %>
+                  <span class="badge bg-secondary">No login</span>
+                <% } %>
+              </td>
+              <td class="text-end">
+                <% if (k.login_id) { %>
+                  <form method="POST" action="/teacher-logins/<%= k.login_id %>/reset-password" class="d-inline-flex gap-2 justify-content-end">
+                    <input type="password" class="form-control form-control-sm" name="password" minlength="6" placeholder="New password" required autocomplete="new-password" style="max-width: 180px;">
+                    <button type="submit" class="btn btn-sm btn-outline-warning">Reset</button>
+                  </form>
+                <% } else { %>
+                  <span class="text-muted small">Create a login first</span>
+                <% } %>
+              </td>
+            </tr>
+          <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<%- include('../partials/footer') %>

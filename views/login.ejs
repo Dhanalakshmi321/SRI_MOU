@@ -192,7 +192,24 @@
         </div>
 
         <div class="login-body">
-            <form action="/auth/login" method="POST">
+            <div class="btn-group w-100 mb-4" role="group" aria-label="Login as">
+                <% const loginTabs = [
+                    { value: 'admin', label: 'Admin', icon: 'fa-user-shield' },
+                    { value: 'member', label: 'Member', icon: 'fa-user' },
+                    { value: 'teacher', label: 'Teacher', icon: 'fa-chalkboard-teacher' },
+                    { value: 'coordinator', label: 'Coordinator', icon: 'fa-user-tie' }
+                ]; %>
+                <% loginTabs.forEach(function (tab) { %>
+                    <input type="radio" class="btn-check" name="role" id="tab-<%= tab.value %>"
+                           form="loginForm" value="<%= tab.value %>"
+                           <%= selectedRole === tab.value ? 'checked' : '' %> required>
+                    <label class="btn btn-outline-success btn-sm" for="tab-<%= tab.value %>">
+                        <i class="fas <%= tab.icon %> d-block mb-1"></i><%= tab.label %>
+                    </label>
+                <% }); %>
+            </div>
+
+            <form id="loginForm" action="/auth/login" method="POST">
                 <div class="position-relative input-group-custom mb-3">
                     <i class="fas fa-user input-icon" style="top: 1.65rem;"></i>
                     <input type="text" class="form-control" id="username" name="username"

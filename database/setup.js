@@ -31,7 +31,7 @@ function createDatabase() {
       username      TEXT    NOT NULL UNIQUE,
       password      TEXT    NOT NULL,
       full_name     TEXT    NOT NULL,
-      role          TEXT    NOT NULL CHECK (role IN ('admin', 'teacher', 'viewer')),
+      role          TEXT    NOT NULL CHECK (role IN ('admin', 'member', 'teacher', 'viewer')),
       kendra_id     INTEGER,
       created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
       updated_at    TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -113,15 +113,22 @@ function createDatabase() {
     CREATE TABLE IF NOT EXISTS expenses (
       id              INTEGER PRIMARY KEY AUTOINCREMENT,
       kendra_id       INTEGER,
+      submitted_by    INTEGER,
       category        TEXT    NOT NULL CHECK (category IN ('salary', 'travel', 'food', 'stationery', 'resources', 'meeting', 'other')),
       description     TEXT,
       amount          REAL    NOT NULL,
       date            TEXT    NOT NULL,
       receipt_number  TEXT,
       voucher_image   TEXT,
+      status          TEXT    NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'needs_correction')),
       approved_by     TEXT,
+      approved_date   TEXT,
+      rejection_reason TEXT,
+      correction_notes TEXT,
       created_at      TEXT    NOT NULL DEFAULT (datetime('now')),
-      FOREIGN KEY (kendra_id) REFERENCES kalika_kendras(id) ON DELETE SET NULL
+      updated_at      TEXT    NOT NULL DEFAULT (datetime('now')),
+      FOREIGN KEY (kendra_id) REFERENCES kalika_kendras(id) ON DELETE SET NULL,
+      FOREIGN KEY (submitted_by) REFERENCES users(id) ON DELETE SET NULL
     );
   `);
 
@@ -376,6 +383,18 @@ function seedData(db) {
     VALUES (?, ?, ?, ?, ?)
   `).run('basavaraj.kumbar', bcrypt.hashSync('teacher123', 10), 'Sri. Basavaraj Kumbar', 'teacher', kendra2Id);
 
+  // --- Sample Member user (can submit expenses) ---
+  db.prepare(`
+    INSERT INTO users (username, password, full_name, role, kendra_id)
+    VALUES (?, ?, ?, ?, ?)
+  `).run('harish.member', bcrypt.hashSync('member123', 10), 'Harish Kumar', 'member', kendra1Id);
+
+  // --- Sample Viewer user (read-only access) ---
+  db.prepare(`
+    INSERT INTO users (username, password, full_name, role, kendra_id)
+    VALUES (?, ?, ?, ?, ?)
+  `).run('viewer.user', bcrypt.hashSync('viewer123', 10), 'Viewer Account', 'viewer', null);
+
   // --- Sample Students for Kendra 1 (Hirebaganal) ---
   const insertStudent = db.prepare(`
     INSERT INTO students (kendra_id, name, father_name, mother_name, class, age, gender, enrollment_date, is_active)
@@ -475,6 +494,8 @@ function seedData(db) {
 
   console.log('Seed data inserted:');
   console.log('  - 1 admin user (username: admin, password: admin123)');
+  console.log('  - 1 member user (username: harish.member, password: member123)');
+  console.log('  - 1 viewer user (username: viewer.user, password: viewer123)');
   console.log('  - 2 teacher users');
   console.log('  - 2 Kalika Kendras');
   console.log('  - 8 students (4 per kendra)');

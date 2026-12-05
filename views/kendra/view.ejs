@@ -221,6 +221,7 @@
     </div>
   </div>
 
+  <% if (user && user.role !== 'teacher') { %>
   <!-- Recent Photos Section -->
   <div class="card shadow-sm mb-4">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
@@ -278,13 +279,16 @@
     </div>
   </div>
 
+  <% } %>
+
+  <% if (user && user.role !== 'teacher') { %>
   <!-- Salary History Section -->
   <div class="card shadow-sm mb-4">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center">
-      <h5 class="mb-2 mb-sm-0">Salary History</h5>
+      <h5 class="mb-2 mb-sm-0"><i class="fas fa-money-bill-wave me-2 text-success"></i>Salary History</h5>
       <% if (user && user.role === 'admin') { %>
-        <a href="/salary/add?kendra_id=<%= kendra.id %>" class="btn btn-sm btn-primary">
-          <i class="bi bi-plus-circle me-1"></i> Add Salary Payment
+        <a href="/finance/salary/add" class="btn btn-sm btn-success">
+          <i class="fas fa-plus me-1"></i> Add Salary Payment
         </a>
       <% } %>
     </div>
@@ -296,35 +300,48 @@
               <tr>
                 <th>Month / Year</th>
                 <th>Amount</th>
-                <th class="text-center">Status</th>
+                <th>Status</th>
                 <th>Payment Date</th>
                 <th>Signature</th>
+                <% if (user && user.role === 'admin') { %><th>Action</th><% } %>
               </tr>
             </thead>
             <tbody>
               <% salaries.forEach(function(sal) { %>
-                <tr>
+                <tr class="<%= sal.status === 'pending' ? 'table-warning' : '' %>">
                   <td><%= sal.month %> / <%= sal.year %></td>
-                  <td class="fw-semibold">&#8377; <%= sal.amount ? sal.amount.toLocaleString('en-IN') : '0' %></td>
-                  <td class="text-center">
+                  <td class="fw-bold">₹<%= sal.amount ? Number(sal.amount).toLocaleString('en-IN') : '0' %></td>
+                  <td>
                     <% if (sal.status === 'paid') { %>
-                      <span class="badge bg-success">Paid</span>
+                      <span class="badge bg-success"><i class="fas fa-check me-1"></i>Paid</span>
                     <% } else if (sal.status === 'pending') { %>
-                      <span class="badge bg-warning text-dark">Pending</span>
+                      <span class="badge bg-warning text-dark"><i class="fas fa-clock me-1"></i>Pending</span>
                     <% } else if (sal.status === 'partial') { %>
-                      <span class="badge bg-orange" style="background-color: #fd7e14;">Partial</span>
+                      <span class="badge" style="background-color:#fd7e14;color:#fff">Partial</span>
                     <% } else { %>
                       <span class="badge bg-secondary"><%= sal.status %></span>
                     <% } %>
                   </td>
                   <td><%= sal.payment_date || '-' %></td>
                   <td>
-                    <% if (sal.signature) { %>
-                      <img src="<%= sal.signature %>" alt="Signature" style="max-height: 30px;">
+                    <% if (sal.signature_received) { %>
+                      <span class="text-success"><i class="fas fa-check-circle fa-lg"></i> Received</span>
                     <% } else { %>
-                      -
+                      <span class="text-danger"><i class="fas fa-times-circle fa-lg"></i> Pending</span>
                     <% } %>
                   </td>
+                  <% if (user && user.role === 'admin') { %>
+                    <td>
+                      <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-flex gap-1 align-items-center">
+                        <select name="status" class="form-select form-select-sm" style="width:110px" onchange="this.form.submit()">
+                          <option value="pending" <%= sal.status === 'pending' ? 'selected' : '' %>>Pending</option>
+                          <option value="paid" <%= sal.status === 'paid' ? 'selected' : '' %>>Paid</option>
+                          <option value="partial" <%= sal.status === 'partial' ? 'selected' : '' %>>Partial</option>
+                        </select>
+                        <input type="hidden" name="signature_received" value="<%= sal.status === 'paid' ? '1' : '0' %>">
+                      </form>
+                    </td>
+                  <% } %>
                 </tr>
               <% }); %>
             </tbody>
@@ -332,12 +349,16 @@
         </div>
       <% } else { %>
         <div class="text-center py-4">
+          <i class="fas fa-money-bill fa-2x text-muted mb-2"></i>
           <p class="text-muted mb-0">No salary records found.</p>
         </div>
       <% } %>
     </div>
   </div>
 
+  <% } %>
+
+  <% if (user && user.role !== 'teacher') { %>
   <!-- Monthly Expense Summary -->
   <div class="card shadow-sm mb-4">
     <div class="card-header bg-white">
@@ -380,6 +401,7 @@
       <% } %>
     </div>
   </div>
+  <% } %>
 
 </div>
 

@@ -42,6 +42,16 @@
           <label class="form-label fw-bold">UPI Number</label>
           <input type="text" name="upi_number" class="form-control" placeholder="name@upi" value="<%= mode === 'edit' && coordinator ? coordinator.upi_number : '' %>">
         </div>
+        <div class="col-12"><hr class="my-1"><h6 class="fw-bold text-success mb-0"><i class="fas fa-key me-1"></i> Login (for coordinator to sign in and mark teacher attendance)</h6></div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">Login Username</label>
+          <input type="text" name="username" class="form-control" autocomplete="off" placeholder="e.g. ravi.taluka" value="<%= mode === 'edit' && coordinator && coordinator.login_username ? coordinator.login_username : '' %>">
+          <small class="text-muted">Leave blank if this coordinator should not log in.</small>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">Login Password</label>
+          <input type="password" name="password" class="form-control" autocomplete="new-password" minlength="6" placeholder="<%= mode === 'edit' ? 'Leave blank to keep current password' : 'At least 6 characters' %>">
+        </div>
         <div class="col-12">
           <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> <%= mode === 'edit' ? 'Update' : 'Add' %> Coordinator</button>
           <a href="/coordinators" class="btn btn-outline-secondary ms-2">Cancel</a>

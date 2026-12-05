@@ -1,0 +1,207 @@
+<%- include('../partials/header') %>
+
+<div class="container my-5">
+  <div class="row">
+    <div class="col-md-8 offset-md-2">
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-primary text-white">
+          <div class="row align-items-center">
+            <div class="col">
+              <h4 class="mb-0">
+                <i class="fas fa-check-double"></i> Review Expense
+              </h4>
+            </div>
+            <div class="col text-end">
+              <span class="badge bg-light text-primary fs-6">#<%= expense.id %></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Expense Details Section -->
+        <div class="card-body">
+          <h5 class="mb-3">
+            <i class="fas fa-info-circle text-info"></i> Expense Information
+          </h5>
+          
+          <div class="row mb-3">
+            <div class="col-md-6">
+              <p class="mb-2">
+                <strong>Submitted By:</strong><br>
+                <span class="badge bg-secondary"><%= expense.submitted_by_name || 'System' %></span>
+              </p>
+              <p class="mb-2">
+                <strong>Submitted Date:</strong><br>
+                <%= new Date(expense.created_at).toLocaleString('en-IN') %>
+              </p>
+              <p class="mb-2">
+                <strong>Kendra:</strong><br>
+                <%= expense.kendra_name || 'General/Not Assigned' %>
+              </p>
+            </div>
+            <div class="col-md-6">
+              <p class="mb-2">
+                <strong>Category:</strong><br>
+                <span class="badge bg-info"><%= expense.category %></span>
+              </p>
+              <p class="mb-2">
+                <strong>Expense Date:</strong><br>
+                <%= new Date(expense.date).toLocaleDateString('en-IN') %>
+              </p>
+              <p class="mb-2">
+                <strong>Receipt #:</strong><br>
+                <%= expense.receipt_number || 'N/A' %>
+              </p>
+            </div>
+          </div>
+
+          <div class="row mb-3">
+            <div class="col-12">
+              <p><strong>Description:</strong></p>
+              <div class="bg-light p-3 rounded">
+                <%= expense.description || 'No description provided' %>
+              </div>
+            </div>
+          </div>
+
+          <!-- Amount Box -->
+          <div class="alert alert-warning" style="font-size: 1.3em;">
+            <strong>Amount: ₹<%= parseFloat(expense.amount).toFixed(2) %></strong>
+          </div>
+
+          <!-- Current Status & Notes -->
+          <div class="row">
+            <div class="col-md-6">
+              <p><strong>Current Status:</strong></p>
+              <p>
+                <% if (expense.status === 'pending') { %>
+                  <span class="badge bg-warning text-dark">Awaiting Review</span>
+                <% } else if (expense.status === 'needs_correction') { %>
+                  <span class="badge bg-info">Correction Requested</span>
+                <% } %>
+              </p>
+            </div>
+            <div class="col-md-6">
+              <p><strong>Last Updated:</strong></p>
+              <p><small><%= new Date(expense.updated_at).toLocaleString('en-IN') %></small></p>
+            </div>
+          </div>
+
+          <!-- Correction Notes (if any) -->
+          <% if (expense.correction_notes) { %>
+            <div class="alert alert-info mt-3">
+              <strong><i class="fas fa-edit"></i> Previous Correction Request:</strong>
+              <p class="mb-0"><%= expense.correction_notes %></p>
+            </div>
+          <% } %>
+
+          <!-- Voucher Image -->
+          <% if (expense.voucher_image) { %>
+            <div class="mt-4">
+              <h5><i class="fas fa-image"></i> Receipt/Voucher</h5>
+              <div class="bg-light p-3 rounded text-center">
+                <% if (expense.voucher_image.endsWith('.pdf')) { %>
+                  <a href="<%= expense.voucher_image %>" target="_blank" class="btn btn-sm btn-primary">
+                    <i class="fas fa-file-pdf"></i> View PDF
+                  </a>
+                <% } else { %>
+                  <img src="<%= expense.voucher_image %>" alt="Voucher" class="img-fluid rounded" 
+                       style="max-height: 400px; max-width: 100%;">
+                <% } %>
+              </div>
+            </div>
+          <% } %>
+        </div>
+      </div>
+
+      <!-- Admin Decision Section -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-success text-white">
+          <h5 class="mb-0"><i class="fas fa-thumbs-up"></i> APPROVE Expense</h5>
+        </div>
+        <div class="card-body">
+          <form method="POST" action="/finance/expense/<%= expense.id %>/approve">
+            <p class="text-muted">Click the button below to approve this expense.</p>
+            <button type="submit" class="btn btn-success btn-lg w-100">
+              <i class="fas fa-check-circle"></i> Approve This Expense
+            </button>
+            <small class="d-block mt-2 text-muted">Status will change to "Approved"</small>
+          </form>
+        </div>
+      </div>
+
+      <!-- Request Correction Section -->
+      <div class="card shadow-sm mb-4">
+        <div class="card-header bg-info text-white">
+          <h5 class="mb-0"><i class="fas fa-edit"></i> REQUEST CORRECTION</h5>
+        </div>
+        <div class="card-body">
+          <form method="POST" action="/finance/expense/<%= expense.id %>/request-correction">
+            <p class="text-muted">Use this if you need changes before approval.</p>
+            
+            <div class="mb-3">
+              <label for="correction_notes" class="form-label">
+                <strong>Correction Notes <span class="text-danger">*</span></strong>
+              </label>
+              <textarea class="form-control" id="correction_notes" name="notes" rows="4" 
+                        placeholder="e.g., Please provide a clearer receipt image, Verify the amount with vendor, Update category to..." required></textarea>
+              <small class="text-muted">The member will see these notes and can resubmit with corrections.</small>
+            </div>
+
+            <button type="submit" class="btn btn-info btn-lg w-100">
+              <i class="fas fa-edit"></i> Request Corrections
+            </button>
+            <small class="d-block mt-2 text-muted">Status will change to "Needs Correction" - member will be prompted to fix issues</small>
+          </form>
+        </div>
+      </div>
+
+      <!-- Reject Section -->
+      <div class="card shadow-sm mb-4 border-danger">
+        <div class="card-header bg-danger text-white">
+          <h5 class="mb-0"><i class="fas fa-times-circle"></i> REJECT Expense</h5>
+        </div>
+        <div class="card-body">
+          <form method="POST" action="/finance/expense/<%= expense.id %>/reject">
+            <p class="text-muted">Use this only if the expense cannot be approved.</p>
+            
+            <div class="mb-3">
+              <label for="rejection_reason" class="form-label">
+                <strong>Reason for Rejection <span class="text-danger">*</span></strong>
+              </label>
+              <textarea class="form-control is-invalid" id="rejection_reason" name="reason" rows="4" 
+                        placeholder="e.g., Receipt is illegible, Amount doesn't match invoice, Expense outside policy, Duplicate submission..." required></textarea>
+              <small class="text-danger">The member will see this reason. Be clear and professional.</small>
+            </div>
+
+            <button type="submit" class="btn btn-danger btn-lg w-100" onclick="return confirm('Are you sure you want to REJECT this expense? This action cannot be undone.')">
+              <i class="fas fa-times-circle"></i> REJECT Expense
+            </button>
+            <small class="d-block mt-2 text-muted">Status will change to "Rejected" - member can resubmit with new details</small>
+          </form>
+        </div>
+      </div>
+
+      <!-- Back Button -->
+      <div class="mb-4">
+        <a href="/finance/my-submissions" class="btn btn-secondary w-100">
+          <i class="fas fa-arrow-left"></i> Back to Pending List
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Add visual feedback for form submission
+  document.querySelectorAll('form').forEach(form => {
+    form.addEventListener('submit', function(e) {
+      const button = this.querySelector('button[type="submit"]');
+      if (button) {
+        button.disabled = true;
+        button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+      }
+    });
+  });
+</script>
+
+<%- include('../partials/footer') %>

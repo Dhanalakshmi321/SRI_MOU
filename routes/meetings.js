@@ -2,38 +2,18 @@ const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
-const db = require('../database/setup');
+const db = require('../database/db');
+const { uploadFile, deleteFromStorage, objectPathFromUrl } = require('../lib/storage');
 const { ensureAuthenticated, ensureAdmin } = require('../middleware/auth');
 
-// ---------------------------------------------------------------------------
-// Upload directories
-// ---------------------------------------------------------------------------
-const meetingPhotosDir = path.join(__dirname, '..', 'public', 'uploads', 'meeting-photos');
-const resourcesDir = path.join(__dirname, '..', 'public', 'uploads', 'resources');
-
-if (!fs.existsSync(meetingPhotosDir)) {
-  fs.mkdirSync(meetingPhotosDir, { recursive: true });
-}
-if (!fs.existsSync(resourcesDir)) {
-  fs.mkdirSync(resourcesDir, { recursive: true });
-}
+const MEETING_PHOTO_BUCKET = 'meeting-photos';
+const RESOURCE_BUCKET = 'resources';
 
 // ---------------------------------------------------------------------------
-// Multer – meeting photos (up to 10 images)
+// Multer – meeting photos (up to 10 images), kept in memory then sent to Storage
 // ---------------------------------------------------------------------------
-const photoStorage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, meetingPhotosDir);
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, 'meeting-' + req.params.id + '-' + uniqueSuffix + path.extname(file.originalname));
-  }
-});
-
 const uploadPhotos = multer({
-  storage: photoStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB per file
   fileFilter: function (req, file, cb) {
     const allowed = /jpeg|jpg|png|gif|webp/;
@@ -50,18 +30,8 @@ const uploadPhotos = multer({
 // ---------------------------------------------------------------------------
 // Multer – resource papers (single PDF or image)
 // ---------------------------------------------------------------------------
-const resourceStorage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, resourcesDir);
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, 'resource-' + uniqueSuffix + path.extname(file.originalname));
-  }
-});
-
 const uploadResource = multer({
-  storage: resourceStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
   fileFilter: function (req, file, cb) {
     const allowed = /jpeg|jpg|png|gif|webp|pdf/;
@@ -82,15 +52,15 @@ router.use(ensureAuthenticated);
 // ---------------------------------------------------------------------------
 // 1. GET / – List all meetings ordered by date desc
 // ---------------------------------------------------------------------------
-router.get('/', function (req, res) {
+router.get('/', async function (req, res) {
   try {
-    const meetings = db.prepare(`
+    const meetings = await db.all(`
       SELECT m.*,
-        (SELECT COUNT(*) FROM meeting_photos  WHERE meeting_id = m.id) AS photo_count,
-        (SELECT COUNT(*) FROM meeting_speeches WHERE meeting_id = m.id) AS speech_count
+        (SELECT COUNT(*)::int FROM meeting_photos  WHERE meeting_id = m.id) AS photo_count,
+        (SELECT COUNT(*)::int FROM meeting_speeches WHERE meeting_id = m.id) AS speech_count
       FROM meetings m
       ORDER BY m.meeting_date DESC
-    `).all();
+    `);
 
     res.render('meetings/list', { meetings: meetings });
   } catch (err) {
@@ -110,18 +80,7 @@ router.get('/add', ensureAdmin, function (req, res) {
 // ---------------------------------------------------------------------------
 // Combined multer for add meeting form (photos + resource file)
 var combinedUpload = multer({
-  storage: multer.diskStorage({
-    destination: function (req, file, cb) {
-      if (file.fieldname === 'photos') cb(null, meetingPhotosDir);
-      else if (file.fieldname === 'resource_file') cb(null, resourcesDir);
-      else cb(null, meetingPhotosDir);
-    },
-    filename: function (req, file, cb) {
-      var uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-      var prefix = file.fieldname === 'resource_file' ? 'resource-' : 'meeting-new-';
-      cb(null, prefix + uniqueSuffix + path.extname(file.originalname));
-    }
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }
 }).fields([
   { name: 'photos', maxCount: 10 },
@@ -131,7 +90,7 @@ var combinedUpload = multer({
 // 3. POST /add – Create meeting with photos, speech, and resource
 // ---------------------------------------------------------------------------
 router.post('/add', ensureAdmin, function (req, res) {
-  combinedUpload(req, res, function (err) {
+  combinedUpload(req, res, async function (err) {
     if (err) {
       console.error('Upload error:', err.message);
       req.flash('error', 'Upload error: ' + err.message);
@@ -153,21 +112,23 @@ router.post('/add', ensureAdmin, function (req, res) {
         guestsJson = JSON.stringify(guestList);
       }
 
-      var result = db.prepare(
-        'INSERT INTO meetings (title, meeting_date, venue, agenda, summary, guests) VALUES (?, ?, ?, ?, ?, ?)'
-      ).run(title, meeting_date, venue || null, agenda || null, summary || null, guestsJson);
+      var meetingRow = await db.get(
+        'INSERT INTO meetings (title, meeting_date, venue, agenda, summary, guests) VALUES (?, ?, ?, ?, ?, ?) RETURNING id',
+        [title, meeting_date, venue || null, agenda || null, summary || null, guestsJson]
+      );
 
-      var meetingId = result.lastInsertRowid;
+      var meetingId = meetingRow.id;
 
       // Save uploaded photos
       if (req.files && req.files.photos && req.files.photos.length > 0) {
         var photoCaption = req.body.photo_caption || '';
-        var insertPhoto = db.prepare(
-          'INSERT INTO meeting_photos (meeting_id, photo_path, caption, uploaded_at) VALUES (?, ?, ?, datetime(\'now\'))'
-        );
-        req.files.photos.forEach(function (file) {
-          insertPhoto.run(meetingId, '/uploads/meeting-photos/' + file.filename, photoCaption);
-        });
+        for (const file of req.files.photos) {
+          const photoUrl = await uploadFile(MEETING_PHOTO_BUCKET, 'meeting', file);
+          await db.run(
+            'INSERT INTO meeting_photos (meeting_id, photo_path, caption, uploaded_at) VALUES (?, ?, ?, to_char(now() AT TIME ZONE \'UTC\', \'YYYY-MM-DD HH24:MI:SS\'))',
+            [meetingId, photoUrl, photoCaption]
+          );
+        }
       }
 
       // Save speakers (supports multiple via arrays)
@@ -183,33 +144,36 @@ router.post('/add', ensureAdmin, function (req, res) {
       if (speechSummaries && !Array.isArray(speechSummaries)) speechSummaries = [speechSummaries];
 
       if (speakerNames && speakerNames.length > 0) {
-        var insertSpeech = db.prepare(
-          'INSERT INTO meeting_speeches (meeting_id, speaker_name, speaker_designation, topic, summary) VALUES (?, ?, ?, ?, ?)'
-        );
-        speakerNames.forEach(function(name, i) {
+        for (var i = 0; i < speakerNames.length; i++) {
+          var name = speakerNames[i];
           if (name && name.trim()) {
-            insertSpeech.run(
-              meetingId,
-              name.trim(),
-              (speakerDesignations && speakerDesignations[i]) ? speakerDesignations[i] : null,
-              (speakerTopics && speakerTopics[i]) ? speakerTopics[i] : null,
-              (speechSummaries && speechSummaries[i]) ? speechSummaries[i] : null
+            await db.run(
+              'INSERT INTO meeting_speeches (meeting_id, speaker_name, speaker_designation, topic, summary) VALUES (?, ?, ?, ?, ?)',
+              [
+                meetingId,
+                name.trim(),
+                (speakerDesignations && speakerDesignations[i]) ? speakerDesignations[i] : null,
+                (speakerTopics && speakerTopics[i]) ? speakerTopics[i] : null,
+                (speechSummaries && speechSummaries[i]) ? speechSummaries[i] : null
+              ]
             );
           }
-        });
+        }
       }
 
       // Save resource paper if uploaded
       if (req.files && req.files.resource_file && req.files.resource_file.length > 0) {
         var resFile = req.files.resource_file[0];
-        db.prepare(
-          'INSERT INTO resource_papers (meeting_id, title, description, file_path, distributed_date) VALUES (?, ?, ?, ?, ?)'
-        ).run(
-          meetingId,
-          req.body.resource_title || resFile.originalname,
-          req.body.resource_description || null,
-          '/uploads/resources/' + resFile.filename,
-          meeting_date
+        var resourceUrl = await uploadFile(RESOURCE_BUCKET, 'resource', resFile);
+        await db.run(
+          'INSERT INTO resource_papers (meeting_id, title, description, file_path, distributed_date) VALUES (?, ?, ?, ?, ?)',
+          [
+            meetingId,
+            req.body.resource_title || resFile.originalname,
+            req.body.resource_description || null,
+            resourceUrl,
+            meeting_date
+          ]
         );
       }
 
@@ -226,26 +190,29 @@ router.post('/add', ensureAdmin, function (req, res) {
 // ---------------------------------------------------------------------------
 // 4. GET /:id – View meeting with all details
 // ---------------------------------------------------------------------------
-router.get('/:id', function (req, res) {
+router.get('/:id', async function (req, res) {
   try {
-    var meeting = db.prepare('SELECT * FROM meetings WHERE id = ?').get(req.params.id);
+    var meeting = await db.get('SELECT * FROM meetings WHERE id = ?', [req.params.id]);
 
     if (!meeting) {
       req.flash('error', 'Meeting not found');
       return res.redirect('/meetings');
     }
 
-    var speeches = db.prepare(
-      'SELECT * FROM meeting_speeches WHERE meeting_id = ? ORDER BY created_at'
-    ).all(req.params.id);
+    var speeches = await db.all(
+      'SELECT * FROM meeting_speeches WHERE meeting_id = ? ORDER BY created_at',
+      [req.params.id]
+    );
 
-    var photos = db.prepare(
-      'SELECT * FROM meeting_photos WHERE meeting_id = ? ORDER BY uploaded_at'
-    ).all(req.params.id);
+    var photos = await db.all(
+      'SELECT * FROM meeting_photos WHERE meeting_id = ? ORDER BY uploaded_at',
+      [req.params.id]
+    );
 
-    var resourcePapers = db.prepare(
-      'SELECT * FROM resource_papers WHERE meeting_id = ? ORDER BY created_at'
-    ).all(req.params.id);
+    var resourcePapers = await db.all(
+      'SELECT * FROM resource_papers WHERE meeting_id = ? ORDER BY created_at',
+      [req.params.id]
+    );
 
     // Parse guests JSON
     var guests = [];
@@ -261,7 +228,7 @@ router.get('/:id', function (req, res) {
       meeting: meeting,
       speeches: speeches,
       photos: photos,
-      resourcePapers: resourcePapers,
+      resources: resourcePapers,
       guests: guests
     });
   } catch (err) {
@@ -274,9 +241,9 @@ router.get('/:id', function (req, res) {
 // ---------------------------------------------------------------------------
 // 5. GET /:id/edit – Edit meeting form (admin only)
 // ---------------------------------------------------------------------------
-router.get('/:id/edit', ensureAdmin, function (req, res) {
+router.get('/:id/edit', ensureAdmin, async function (req, res) {
   try {
-    var meeting = db.prepare('SELECT * FROM meetings WHERE id = ?').get(req.params.id);
+    var meeting = await db.get('SELECT * FROM meetings WHERE id = ?', [req.params.id]);
 
     if (!meeting) {
       req.flash('error', 'Meeting not found');
@@ -310,7 +277,7 @@ router.get('/:id/edit', ensureAdmin, function (req, res) {
 // ---------------------------------------------------------------------------
 // 6. POST /:id/edit – Update meeting
 // ---------------------------------------------------------------------------
-router.post('/:id/edit', ensureAdmin, function (req, res) {
+router.post('/:id/edit', ensureAdmin, async function (req, res) {
   var title        = req.body.title;
   var meeting_date = req.body.meeting_date;
   var venue        = req.body.venue;
@@ -325,11 +292,11 @@ router.post('/:id/edit', ensureAdmin, function (req, res) {
       guestsJson = JSON.stringify(guestList);
     }
 
-    db.prepare(`
+    await db.run(`
       UPDATE meetings
       SET title = ?, meeting_date = ?, venue = ?, agenda = ?, summary = ?, guests = ?
       WHERE id = ?
-    `).run(title, meeting_date, venue || null, agenda || null, summary || null, guestsJson, req.params.id);
+    `, [title, meeting_date, venue || null, agenda || null, summary || null, guestsJson, req.params.id]);
 
     req.flash('success', 'Meeting updated successfully');
     res.redirect('/meetings/' + req.params.id);
@@ -343,17 +310,17 @@ router.post('/:id/edit', ensureAdmin, function (req, res) {
 // ---------------------------------------------------------------------------
 // 7. POST /:id/add-speech – Add speech record to meeting
 // ---------------------------------------------------------------------------
-router.post('/:id/add-speech', function (req, res) {
+router.post('/:id/add-speech', async function (req, res) {
   var speaker_name        = req.body.speaker_name;
   var speaker_designation = req.body.speaker_designation;
   var topic               = req.body.topic;
   var summary             = req.body.summary;
 
   try {
-    db.prepare(`
+    await db.run(`
       INSERT INTO meeting_speeches (meeting_id, speaker_name, speaker_designation, topic, summary)
       VALUES (?, ?, ?, ?, ?)
-    `).run(req.params.id, speaker_name, speaker_designation || null, topic || null, summary || null);
+    `, [req.params.id, speaker_name, speaker_designation || null, topic || null, summary || null]);
 
     req.flash('success', 'Speech record added successfully');
   } catch (err) {
@@ -368,7 +335,7 @@ router.post('/:id/add-speech', function (req, res) {
 // 8. POST /:id/upload-photos – Upload multiple meeting photos (up to 10)
 // ---------------------------------------------------------------------------
 router.post('/:id/upload-photos', function (req, res) {
-  uploadPhotos(req, res, function (err) {
+  uploadPhotos(req, res, async function (err) {
     if (err) {
       console.error('Photo upload error:', err.message);
       req.flash('error', 'Photo upload failed: ' + err.message);
@@ -381,19 +348,15 @@ router.post('/:id/upload-photos', function (req, res) {
     }
 
     try {
-      var insertPhoto = db.prepare(`
-        INSERT INTO meeting_photos (meeting_id, photo_path, caption)
-        VALUES (?, ?, ?)
-      `);
-
-      var insertAll = db.transaction(function (files) {
-        for (var i = 0; i < files.length; i++) {
-          var photoPath = '/uploads/meeting-photos/' + files[i].filename;
-          insertPhoto.run(req.params.id, photoPath, req.body.caption || null);
+      await db.transaction(async function (tx) {
+        for (var i = 0; i < req.files.length; i++) {
+          var photoUrl = await uploadFile(MEETING_PHOTO_BUCKET, 'meeting', req.files[i]);
+          await tx.run(`
+            INSERT INTO meeting_photos (meeting_id, photo_path, caption)
+            VALUES (?, ?, ?)
+          `, [req.params.id, photoUrl, req.body.caption || null]);
         }
       });
-
-      insertAll(req.files);
 
       req.flash('success', req.files.length + ' photo(s) uploaded successfully');
     } catch (dbErr) {
@@ -409,7 +372,7 @@ router.post('/:id/upload-photos', function (req, res) {
 // 9. POST /:id/add-resource – Upload resource paper (PDF/image)
 // ---------------------------------------------------------------------------
 router.post('/:id/add-resource', function (req, res) {
-  uploadResource(req, res, function (err) {
+  uploadResource(req, res, async function (err) {
     if (err) {
       console.error('Resource upload error:', err.message);
       req.flash('error', 'Resource upload failed: ' + err.message);
@@ -417,18 +380,18 @@ router.post('/:id/add-resource', function (req, res) {
     }
 
     try {
-      var filePath = req.file ? '/uploads/resources/' + req.file.filename : null;
+      var filePath = req.file ? await uploadFile(RESOURCE_BUCKET, 'resource', req.file) : null;
 
-      db.prepare(`
+      await db.run(`
         INSERT INTO resource_papers (meeting_id, title, description, file_path, distributed_date)
         VALUES (?, ?, ?, ?, ?)
-      `).run(
+      `, [
         req.params.id,
         req.body.title,
         req.body.description || null,
         filePath,
         req.body.distributed_date || null
-      );
+      ]);
 
       req.flash('success', 'Resource paper added successfully');
     } catch (dbErr) {
@@ -443,9 +406,9 @@ router.post('/:id/add-resource', function (req, res) {
 // ---------------------------------------------------------------------------
 // 10. POST /speech/:speechId/delete – Delete speech (admin only)
 // ---------------------------------------------------------------------------
-router.post('/speech/:speechId/delete', ensureAdmin, function (req, res) {
+router.post('/speech/:speechId/delete', ensureAdmin, async function (req, res) {
   try {
-    db.prepare('DELETE FROM meeting_speeches WHERE id = ?').run(req.params.speechId);
+    await db.run('DELETE FROM meeting_speeches WHERE id = ?', [req.params.speechId]);
     req.flash('success', 'Speech record deleted');
   } catch (err) {
     console.error('Delete speech error:', err.message);
@@ -458,18 +421,18 @@ router.post('/speech/:speechId/delete', ensureAdmin, function (req, res) {
 // ---------------------------------------------------------------------------
 // 11. POST /photo/:photoId/delete – Delete photo and file (admin only)
 // ---------------------------------------------------------------------------
-router.post('/photo/:photoId/delete', ensureAdmin, function (req, res) {
+router.post('/photo/:photoId/delete', ensureAdmin, async function (req, res) {
   try {
-    var photo = db.prepare('SELECT * FROM meeting_photos WHERE id = ?').get(req.params.photoId);
+    var photo = await db.get('SELECT * FROM meeting_photos WHERE id = ?', [req.params.photoId]);
 
     if (photo) {
-      // Remove file from disk
-      var filePath = path.join(__dirname, '..', 'public', photo.photo_path);
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
+      // Remove file from Supabase Storage (legacy local-path rows are skipped)
+      var objectPath = objectPathFromUrl(MEETING_PHOTO_BUCKET, photo.photo_path);
+      if (objectPath) {
+        await deleteFromStorage(MEETING_PHOTO_BUCKET, objectPath);
       }
 
-      db.prepare('DELETE FROM meeting_photos WHERE id = ?').run(req.params.photoId);
+      await db.run('DELETE FROM meeting_photos WHERE id = ?', [req.params.photoId]);
       req.flash('success', 'Photo deleted');
     } else {
       req.flash('error', 'Photo not found');

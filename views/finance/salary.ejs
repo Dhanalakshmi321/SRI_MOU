@@ -12,14 +12,15 @@
     <% } %>
   </div>
 
-  <!-- Summary Cards -->
+  <!-- Summary Cards (hidden for teachers, who see only their own rows) -->
+  <% if (locals.showSummary !== false) { %>
   <div class="row g-3 mb-4">
     <div class="col-12 col-sm-4">
       <div class="card shadow-sm border-start border-success border-4">
         <div class="card-body py-3">
           <div class="text-muted small">Total Paid</div>
           <div class="fw-bold fs-4 text-success">
-            ₹<%= summary && summary.totalPaid ? Number(summary.totalPaid).toLocaleString('en-IN') : '0' %>
+            ₹<%= summary && summary.total_paid ? Number(summary.total_paid).toLocaleString('en-IN') : '0' %>
           </div>
         </div>
       </div>
@@ -29,7 +30,7 @@
         <div class="card-body py-3">
           <div class="text-muted small">Total Pending</div>
           <div class="fw-bold fs-4 text-warning">
-            ₹<%= summary && summary.totalPending ? Number(summary.totalPending).toLocaleString('en-IN') : '0' %>
+            ₹<%= summary && summary.total_pending ? Number(summary.total_pending).toLocaleString('en-IN') : '0' %>
           </div>
         </div>
       </div>
@@ -39,12 +40,13 @@
         <div class="card-body py-3">
           <div class="text-muted small">Total Amount</div>
           <div class="fw-bold fs-4 text-primary">
-            ₹<%= summary && summary.totalAmount ? Number(summary.totalAmount).toLocaleString('en-IN') : '0' %>
+            ₹<%= summary && summary.total_amount ? Number(summary.total_amount).toLocaleString('en-IN') : '0' %>
           </div>
         </div>
       </div>
     </div>
   </div>
+  <% } %>
 
   <!-- Filter Bar -->
   <div class="card shadow-sm mb-4">
@@ -166,22 +168,32 @@
                 </td>
                 <td class="text-end">
                   <div class="btn-group btn-group-sm">
-                    <% if (sal.status === 'pending' || sal.status === 'partial') { %>
-                      <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
-                        <input type="hidden" name="status" value="paid">
-                        <button type="submit" class="btn btn-outline-success btn-sm" title="Mark as Paid">
-                          <i class="bi bi-check-circle"></i>
-                        </button>
-                      </form>
-                    <% } %>
-                    <% if (sal.status === 'paid') { %>
-                      <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
-                        <input type="hidden" name="signature_received" value="<%= sal.signature_received ? '0' : '1' %>">
-                        <button type="submit" class="btn btn-outline-info btn-sm"
-                                title="<%= sal.signature_received ? 'Remove Signature' : 'Mark Signature Received' %>">
-                          <i class="bi bi-pen"></i>
-                        </button>
-                      </form>
+                    <% if (user && user.role === 'teacher') { %>
+                      <% if (sal.status === 'paid' && !sal.signature_received) { %>
+                        <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
+                          <input type="hidden" name="signature_received" value="1">
+                          <button type="submit" class="btn btn-outline-success btn-sm" title="Confirm I received this salary">
+                            <i class="bi bi-pen"></i> Confirm receipt
+                          </button>
+                        </form>
+                      <% } else if (sal.signature_received) { %>
+                        <span class="text-success small"><i class="bi bi-check2-circle"></i> Received</span>
+                      <% } else { %>
+                        <span class="text-muted small">Awaiting payment</span>
+                      <% } %>
+                    <% } else { %>
+                      <a href="/finance/salary/<%= sal.id %>/pay" class="btn btn-outline-success btn-sm" title="Record Payment">
+                        <i class="bi bi-check-circle"></i>
+                      </a>
+                      <% if (sal.status === 'paid') { %>
+                        <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
+                          <input type="hidden" name="signature_received" value="<%= sal.signature_received ? '0' : '1' %>">
+                          <button type="submit" class="btn btn-outline-info btn-sm"
+                                  title="<%= sal.signature_received ? 'Remove Signature' : 'Mark Signature Received' %>">
+                            <i class="bi bi-pen"></i>
+                          </button>
+                        </form>
+                      <% } %>
                     <% } %>
                     <% if (user && user.role === 'admin') { %>
                       <a href="/finance/salary/<%= sal.id %>/edit" class="btn btn-outline-secondary btn-sm" title="Edit">
@@ -240,21 +252,31 @@
               </span>
             </div>
             <div class="d-flex flex-wrap gap-2">
-              <% if (sal.status === 'pending' || sal.status === 'partial') { %>
-                <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
-                  <input type="hidden" name="status" value="paid">
-                  <button type="submit" class="btn btn-sm btn-outline-success">
-                    <i class="bi bi-check-circle me-1"></i>Mark Paid
-                  </button>
-                </form>
-              <% } %>
-              <% if (sal.status === 'paid') { %>
-                <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
-                  <input type="hidden" name="signature_received" value="<%= sal.signature_received ? '0' : '1' %>">
-                  <button type="submit" class="btn btn-sm btn-outline-info">
-                    <i class="bi bi-pen me-1"></i><%= sal.signature_received ? 'Remove Signature' : 'Signature Received' %>
-                  </button>
-                </form>
+              <% if (user && user.role === 'teacher') { %>
+                <% if (sal.status === 'paid' && !sal.signature_received) { %>
+                  <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
+                    <input type="hidden" name="signature_received" value="1">
+                    <button type="submit" class="btn btn-sm btn-outline-success">
+                      <i class="bi bi-pen me-1"></i>Confirm receipt
+                    </button>
+                  </form>
+                <% } else if (sal.signature_received) { %>
+                  <span class="text-success small"><i class="bi bi-check2-circle me-1"></i>Received</span>
+                <% } else { %>
+                  <span class="text-muted small">Awaiting payment</span>
+                <% } %>
+              <% } else { %>
+                <a href="/finance/salary/<%= sal.id %>/pay" class="btn btn-sm btn-outline-success">
+                  <i class="bi bi-check-circle me-1"></i>Record Payment
+                </a>
+                <% if (sal.status === 'paid') { %>
+                  <form method="POST" action="/finance/salary/<%= sal.id %>/update-status" class="d-inline">
+                    <input type="hidden" name="signature_received" value="<%= sal.signature_received ? '0' : '1' %>">
+                    <button type="submit" class="btn btn-sm btn-outline-info">
+                      <i class="bi bi-pen me-1"></i><%= sal.signature_received ? 'Remove Signature' : 'Signature Received' %>
+                    </button>
+                  </form>
+                <% } %>
               <% } %>
               <% if (user && user.role === 'admin') { %>
                 <a href="/finance/salary/<%= sal.id %>/edit" class="btn btn-sm btn-outline-secondary">

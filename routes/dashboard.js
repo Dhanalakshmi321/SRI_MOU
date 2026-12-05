@@ -1,57 +1,58 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../database/setup');
-const { ensureAuthenticated } = require('../middleware/auth');
+const db = require('../database/db');
+const { ensureAuthenticated, ensureDashboardAccess } = require('../middleware/auth');
 
 router.use(ensureAuthenticated);
+router.use(ensureDashboardAccess);
 
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
     // Total active kendras
-    const totalKendras = db.prepare(
-      'SELECT COUNT(*) AS count FROM kalika_kendras WHERE is_active = 1'
-    ).get().count;
+    const totalKendras = (await db.get(
+      'SELECT COUNT(*)::int AS count FROM kalika_kendras WHERE is_active = 1'
+    )).count;
 
     // Total students
-    const totalStudents = db.prepare(
-      'SELECT COUNT(*) AS count FROM students WHERE is_active = 1'
-    ).get().count;
+    const totalStudents = (await db.get(
+      'SELECT COUNT(*)::int AS count FROM students WHERE is_active = 1'
+    )).count;
 
     // Total expenses (all time — shows meaningful number)
-    const totalExpensesAll = db.prepare(
-      'SELECT COALESCE(SUM(amount), 0) AS total FROM expenses'
-    ).get().total;
+    const totalExpensesAll = (await db.get(
+      'SELECT COALESCE(SUM(amount), 0)::float8 AS total FROM expenses'
+    )).total;
 
     // Total salary amount
-    const totalSalaryAll = db.prepare(
-      'SELECT COALESCE(SUM(amount), 0) AS total FROM salary_payments'
-    ).get().total;
+    const totalSalaryAll = (await db.get(
+      'SELECT COALESCE(SUM(amount), 0)::float8 AS total FROM salary_payments'
+    )).total;
 
     const monthlyExpenses = totalExpensesAll + totalSalaryAll;
 
     // Pending salary payments count
-    const pendingSalaries = db.prepare(
-      "SELECT COUNT(*) AS count FROM salary_payments WHERE status = 'pending'"
-    ).get().count;
+    const pendingSalaries = (await db.get(
+      "SELECT COUNT(*)::int AS count FROM salary_payments WHERE status = 'pending'"
+    )).count;
 
     // Recent kendra photos
-    const recentPhotos = db.prepare(
+    const recentPhotos = await db.all(
       `SELECT p.*, k.name AS kendra_name
        FROM kendra_photos p
        LEFT JOIN kalika_kendras k ON p.kendra_id = k.id
        ORDER BY p.created_at DESC LIMIT 5`
-    ).all();
+    );
 
     // Recent meetings
-    const meetings = db.prepare(
+    const meetings = await db.all(
       'SELECT * FROM meetings ORDER BY meeting_date DESC LIMIT 5'
-    ).all();
+    );
 
     // Expense breakdown by category (all data)
-    const expenseBreakdown = db.prepare(
-      `SELECT category, COALESCE(SUM(amount), 0) AS total
+    const expenseBreakdown = await db.all(
+      `SELECT category, COALESCE(SUM(amount), 0)::float8 AS total
        FROM expenses GROUP BY category ORDER BY total DESC`
-    ).all();
+    );
 
     // Add salary as a category
     if (totalSalaryAll > 0) {
@@ -59,23 +60,23 @@ router.get('/', (req, res) => {
     }
 
     // Active kendras with student counts
-    const kendrasWithStudents = db.prepare(
+    const kendrasWithStudents = await db.all(
       `SELECT k.id, k.name, k.gram, k.taluka, k.jilla,
-              COUNT(s.id) AS student_count
+              COUNT(s.id)::int AS student_count
        FROM kalika_kendras k
        LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
        WHERE k.is_active = 1
        GROUP BY k.id ORDER BY k.taluka, k.name`
-    ).all();
+    );
 
     // Salary payment list for quick status view
-    const salaryPayments = db.prepare(
+    const salaryPayments = await db.all(
       `SELECT sp.*, k.name AS kendra_name, k.gram, k.taluka
        FROM salary_payments sp
        JOIN kalika_kendras k ON sp.kendra_id = k.id
        ORDER BY sp.status ASC, k.taluka, k.name
        LIMIT 30`
-    ).all();
+    );
 
     const now = new Date();
     res.render('dashboard', {

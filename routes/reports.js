@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../database/setup');
+const db = require('../database/db');
 const { ensureAuthenticated, ensureAdmin } = require('../middleware/auth');
 const PDFDocument = require('pdfkit');
 
@@ -249,11 +249,11 @@ function formatCurrency(amount) {
 // -------------------------------------------------------
 // 1. GET / - Report generator page
 // -------------------------------------------------------
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
-    const kendras = db.prepare(
+    const kendras = await db.all(
       'SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
-    ).all();
+    );
 
     res.render('reports/index', {
       kendras: kendras,
@@ -269,7 +269,7 @@ router.get('/', (req, res) => {
 // -------------------------------------------------------
 // 2. GET /generate - Generate and download PDF report
 // -------------------------------------------------------
-router.get('/generate', (req, res) => {
+router.get('/generate', async (req, res) => {
   try {
     const { type, month, year, kendra_id } = req.query;
 
@@ -309,13 +309,13 @@ router.get('/generate', (req, res) => {
 
     // Route to the appropriate report generator
     if (type === 'kendra') {
-      generateKendraReport(doc, monthNum, yearNum, monthStart, nextMonth, kendra_id);
+      await generateKendraReport(doc, monthNum, yearNum, monthStart, nextMonth, kendra_id);
     } else if (type === 'trust-overview') {
-      generateTrustOverviewReport(doc, monthNum, yearNum, monthStart, nextMonth);
+      await generateTrustOverviewReport(doc, monthNum, yearNum, monthStart, nextMonth);
     } else if (type === 'expense') {
-      generateExpenseReport(doc, monthNum, yearNum, monthStart, nextMonth);
+      await generateExpenseReport(doc, monthNum, yearNum, monthStart, nextMonth);
     } else if (type === 'taluk-wise' || type === 'taluk_wise') {
-      generateTalukWiseReport(doc, monthNum, yearNum, monthStart, nextMonth);
+      await generateTalukWiseReport(doc, monthNum, yearNum, monthStart, nextMonth);
     } else {
       doc.font('Helvetica-Bold')
         .fontSize(14)
@@ -324,14 +324,15 @@ router.get('/generate', (req, res) => {
 
     // Log the report generation
     try {
-      db.prepare(
-        'INSERT INTO monthly_reports (kendra_id, month, year, report_type, generated_by) VALUES (?, ?, ?, ?, ?)'
-      ).run(
-        kendra_id || null,
-        monthNum,
-        yearNum,
-        type === 'trust-overview' ? 'trust' : type,
-        req.session.user ? req.session.user.full_name : 'Unknown'
+      await db.run(
+        'INSERT INTO monthly_reports (kendra_id, month, year, report_type, generated_by) VALUES (?, ?, ?, ?, ?)',
+        [
+          kendra_id || null,
+          monthNum,
+          yearNum,
+          type === 'trust-overview' ? 'trust' : type,
+          req.session.user ? req.session.user.full_name : 'Unknown'
+        ]
       );
     } catch (logErr) {
       console.error('Could not log report generation:', logErr.message);
@@ -350,7 +351,7 @@ router.get('/generate', (req, res) => {
 // -------------------------------------------------------
 // Generate Kendra Report PDF
 // -------------------------------------------------------
-function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId) {
+async function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId) {
   if (!kendraId) {
     doc.font('Helvetica-Bold')
       .fontSize(14)
@@ -359,9 +360,9 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
   }
 
   // Fetch kendra details
-  const kendra = db.prepare(
-    'SELECT * FROM kalika_kendras WHERE id = ?'
-  ).get(kendraId);
+  const kendra = await db.get(
+    'SELECT * FROM kalika_kendras WHERE id = ?', [kendraId]
+  );
 
   if (!kendra) {
     doc.font('Helvetica-Bold')
@@ -386,7 +387,7 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
   // --- Student List with Performance ---
   y = drawSectionHeading(doc, 'Student Performance', y);
 
-  const students = db.prepare(`
+  const students = await db.all(`
     SELECT s.name, s.class, s.gender,
            sp.test_score, sp.max_score, sp.grade,
            sp.attendance_days, sp.total_days, sp.remarks
@@ -395,7 +396,7 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
       ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
     WHERE s.kendra_id = ? AND s.is_active = 1
     ORDER BY s.name
-  `).all(month, year, kendraId);
+  `, [month, year, kendraId]);
 
   if (students.length > 0) {
     const headers = ['Student Name', 'Class', 'Score', 'Grade', 'Attendance', 'Remarks'];
@@ -422,10 +423,10 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
   // --- Attendance Summary ---
   y = drawSectionHeading(doc, 'Attendance Summary', y);
 
-  const attendanceSummary = db.prepare(`
+  const attendanceSummary = await db.get(`
     SELECT
-      COUNT(*) AS total_students,
-      COALESCE(AVG(sp.attendance_days), 0) AS avg_attendance,
+      COUNT(*)::int AS total_students,
+      COALESCE(AVG(sp.attendance_days), 0)::float8 AS avg_attendance,
       COALESCE(MAX(sp.total_days), 0) AS total_days,
       COALESCE(MIN(sp.attendance_days), 0) AS min_attendance,
       COALESCE(MAX(sp.attendance_days), 0) AS max_attendance
@@ -433,7 +434,7 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
     LEFT JOIN student_performance sp
       ON sp.student_id = s.id AND sp.month = ? AND sp.year = ?
     WHERE s.kendra_id = ? AND s.is_active = 1 AND sp.id IS NOT NULL
-  `).get(month, year, kendraId);
+  `, [month, year, kendraId]);
 
   if (attendanceSummary && attendanceSummary.total_students > 0) {
     y = drawKeyValue(doc, 'Students Assessed', String(attendanceSummary.total_students), y);
@@ -457,12 +458,12 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
   // --- Monthly Expenses ---
   y = drawSectionHeading(doc, 'Monthly Expenses', y);
 
-  const expenses = db.prepare(`
+  const expenses = await db.all(`
     SELECT category, description, amount, date, receipt_number
     FROM expenses
     WHERE kendra_id = ? AND date >= ? AND date < ?
     ORDER BY date
-  `).all(kendraId, monthStart, nextMonth);
+  `, [kendraId, monthStart, nextMonth]);
 
   if (expenses.length > 0) {
     const expHeaders = ['Category', 'Description', 'Amount', 'Date', 'Receipt No.'];
@@ -495,11 +496,11 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
   // --- Salary Payment Status ---
   y = drawSectionHeading(doc, 'Salary Payment Status', y);
 
-  const salary = db.prepare(`
+  const salary = await db.all(`
     SELECT teacher_name, amount, payment_date, payment_mode, transaction_ref, status
     FROM salary_payments
     WHERE kendra_id = ? AND month = ? AND year = ?
-  `).all(month, year, kendraId);
+  `, [kendraId, month, year]);
 
   if (salary.length > 0) {
     const salHeaders = ['Teacher', 'Amount', 'Date', 'Mode', 'Reference', 'Status'];
@@ -526,10 +527,10 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
   // --- Photo Count ---
   y = drawSectionHeading(doc, 'Photo Records', y);
 
-  const photoCount = db.prepare(`
-    SELECT COUNT(*) AS count FROM kendra_photos
+  const photoCount = await db.get(`
+    SELECT COUNT(*)::int AS count FROM kendra_photos
     WHERE kendra_id = ? AND photo_date >= ? AND photo_date < ?
-  `).get(kendraId, monthStart, nextMonth);
+  `, [kendraId, monthStart, nextMonth]);
 
   y = drawKeyValue(doc, 'Photos Uploaded This Month', String(photoCount ? photoCount.count : 0), y);
 
@@ -546,24 +547,24 @@ function generateKendraReport(doc, month, year, monthStart, nextMonth, kendraId)
 // -------------------------------------------------------
 // Generate Trust Overview Report PDF
 // -------------------------------------------------------
-function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
+async function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
   const startX = doc.page.margins.left;
   let y = drawTrustHeader(doc, 'Trust Monthly Overview Report', month, year);
 
   // --- Trust Summary ---
   y = drawSectionHeading(doc, 'Trust Summary', y);
 
-  const activeKendras = db.prepare(
-    'SELECT COUNT(*) AS count FROM kalika_kendras WHERE is_active = 1'
-  ).get().count;
+  const activeKendras = (await db.get(
+    'SELECT COUNT(*)::int AS count FROM kalika_kendras WHERE is_active = 1'
+  )).count;
 
-  const totalStudents = db.prepare(
-    'SELECT COUNT(*) AS count FROM students WHERE is_active = 1'
-  ).get().count;
+  const totalStudents = (await db.get(
+    'SELECT COUNT(*)::int AS count FROM students WHERE is_active = 1'
+  )).count;
 
-  const totalTeachers = db.prepare(
-    "SELECT COUNT(DISTINCT teacher_name) AS count FROM kalika_kendras WHERE is_active = 1 AND teacher_name IS NOT NULL AND teacher_name != ''"
-  ).get().count;
+  const totalTeachers = (await db.get(
+    "SELECT COUNT(DISTINCT teacher_name)::int AS count FROM kalika_kendras WHERE is_active = 1 AND teacher_name IS NOT NULL AND teacher_name != ''"
+  )).count;
 
   y = drawKeyValue(doc, 'Active Kalika Kendras', String(activeKendras), y);
   y = drawKeyValue(doc, 'Total Active Students', String(totalStudents), y);
@@ -573,17 +574,17 @@ function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
   // --- Kendra-wise Summary ---
   y = drawSectionHeading(doc, 'Kendra-wise Summary', y);
 
-  const kendraSummary = db.prepare(`
+  const kendraSummary = await db.all(`
     SELECT
       k.id,
       k.name,
       k.gram,
       k.teacher_name,
-      COUNT(DISTINCT s.id) AS student_count,
-      COALESCE(ROUND(AVG(sp.test_score), 1), 0) AS avg_score,
-      COALESCE(ROUND(AVG(CASE WHEN sp.total_days > 0
-        THEN (CAST(sp.attendance_days AS REAL) / sp.total_days) * 100
-        ELSE 0 END), 1), 0) AS avg_attendance_pct
+      COUNT(DISTINCT s.id)::int AS student_count,
+      COALESCE(ROUND(AVG(sp.test_score)::numeric, 1)::float8, 0) AS avg_score,
+      COALESCE(ROUND((AVG(CASE WHEN sp.total_days > 0
+        THEN (CAST(sp.attendance_days AS DOUBLE PRECISION) / sp.total_days) * 100
+        ELSE 0 END))::numeric, 1)::float8, 0) AS avg_attendance_pct
     FROM kalika_kendras k
     LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
     LEFT JOIN student_performance sp
@@ -591,7 +592,7 @@ function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
     WHERE k.is_active = 1
     GROUP BY k.id
     ORDER BY k.name
-  `).all(month, year);
+  `, [month, year]);
 
   if (kendraSummary.length > 0) {
     const headers = ['Kendra Name', 'Village', 'Teacher', 'Students', 'Avg Score', 'Attendance %'];
@@ -618,12 +619,12 @@ function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
   // --- Meeting Summary ---
   y = drawSectionHeading(doc, 'Meetings This Month', y);
 
-  const meetings = db.prepare(`
+  const meetings = await db.all(`
     SELECT title, meeting_date, venue, summary
     FROM meetings
     WHERE meeting_date >= ? AND meeting_date < ?
     ORDER BY meeting_date
-  `).all(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
   if (meetings.length > 0) {
     meetings.forEach((meeting, index) => {
@@ -661,13 +662,13 @@ function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
   // --- Overall Expense Summary ---
   y = drawSectionHeading(doc, 'Overall Expense Summary', y);
 
-  const expenseSummary = db.prepare(`
-    SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*) AS count
+  const expenseSummary = await db.all(`
+    SELECT category, COALESCE(SUM(amount), 0) AS total, COUNT(*)::int AS count
     FROM expenses
     WHERE date >= ? AND date < ?
     GROUP BY category
     ORDER BY total DESC
-  `).all(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
   if (expenseSummary.length > 0) {
     const expHeaders = ['Category', 'Number of Transactions', 'Total Amount'];
@@ -707,16 +708,14 @@ function generateTrustOverviewReport(doc, month, year, monthStart, nextMonth) {
 // -------------------------------------------------------
 // Generate Expense Report PDF
 // -------------------------------------------------------
-function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
-  const startX = doc.page.margins.left;
-  let y = drawTrustHeader(doc, 'Detailed Expense Report', month, year);
+async function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
 
   // --- Expense Breakdown by Category ---
   y = drawSectionHeading(doc, 'Expense Breakdown by Category', y);
 
-  const categoryBreakdown = db.prepare(`
+  const categoryBreakdown = await db.all(`
     SELECT category,
-           COUNT(*) AS count,
+           COUNT(*)::int AS count,
            COALESCE(SUM(amount), 0) AS total,
            COALESCE(MIN(amount), 0) AS min_amount,
            COALESCE(MAX(amount), 0) AS max_amount,
@@ -725,7 +724,7 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
     WHERE date >= ? AND date < ?
     GROUP BY category
     ORDER BY total DESC
-  `).all(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
   if (categoryBreakdown.length > 0) {
     const catHeaders = ['Category', 'Transactions', 'Total', 'Min', 'Max', 'Average'];
@@ -759,7 +758,7 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
   // --- Kendra-wise Expense Table ---
   y = drawSectionHeading(doc, 'Kendra-wise Expenses', y);
 
-  const kendraExpenses = db.prepare(`
+  const kendraExpenses = await db.all(`
     SELECT
       COALESCE(k.name, 'Trust / General') AS kendra_name,
       e.category,
@@ -767,9 +766,9 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
     FROM expenses e
     LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
     WHERE e.date >= ? AND e.date < ?
-    GROUP BY e.kendra_id, e.category
+    GROUP BY e.kendra_id, k.name, e.category
     ORDER BY kendra_name, e.category
-  `).all(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
   if (kendraExpenses.length > 0) {
     const kHeaders = ['Kendra', 'Category', 'Amount'];
@@ -793,7 +792,7 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
   // --- Salary Payment Summary ---
   y = drawSectionHeading(doc, 'Salary Payment Summary', y);
 
-  const salaryPayments = db.prepare(`
+  const salaryPayments = await db.all(`
     SELECT
       sp.teacher_name,
       k.name AS kendra_name,
@@ -806,7 +805,7 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
     LEFT JOIN kalika_kendras k ON sp.kendra_id = k.id
     WHERE sp.month = ? AND sp.year = ?
     ORDER BY k.name, sp.teacher_name
-  `).all(month, year);
+  `, [month, year]);
 
   if (salaryPayments.length > 0) {
     const salHeaders = ['Teacher', 'Kendra', 'Amount', 'Mode', 'Reference', 'Status'];
@@ -851,7 +850,7 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
   // --- Voucher Reference Numbers ---
   y = drawSectionHeading(doc, 'Voucher / Receipt References', y);
 
-  const vouchers = db.prepare(`
+  const vouchers = await db.all(`
     SELECT
       e.receipt_number,
       e.category,
@@ -863,7 +862,7 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
     LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
     WHERE e.date >= ? AND e.date < ? AND e.receipt_number IS NOT NULL AND e.receipt_number != ''
     ORDER BY e.date
-  `).all(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
   if (vouchers.length > 0) {
     const vHeaders = ['Receipt No.', 'Kendra', 'Category', 'Description', 'Amount'];
@@ -893,15 +892,15 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
     y = 50;
   }
 
-  const totalAll = db.prepare(`
+  const totalAll = await db.get(`
     SELECT COALESCE(SUM(amount), 0) AS total FROM expenses
     WHERE date >= ? AND date < ?
-  `).get(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
-  const totalSalaries = db.prepare(`
+  const totalSalaries = await db.get(`
     SELECT COALESCE(SUM(amount), 0) AS total FROM salary_payments
     WHERE month = ? AND year = ?
-  `).get(month, year);
+  `, [month, year]);
 
   drawHorizontalLine(doc, y, startX, startX + 495);
   y += 8;
@@ -930,7 +929,7 @@ function generateExpenseReport(doc, month, year, monthStart, nextMonth) {
 // -------------------------------------------------------
 // 3. GET /monthly-data - Return monthly data as JSON
 // -------------------------------------------------------
-router.get('/monthly-data', (req, res) => {
+router.get('/monthly-data', async (req, res) => {
   try {
     const { month, year } = req.query;
 
@@ -948,20 +947,20 @@ router.get('/monthly-data', (req, res) => {
       : yearNum + '-' + String(monthNum + 1).padStart(2, '0') + '-01';
 
     // Expenses by category
-    const expenses_by_category = db.prepare(`
+    const expenses_by_category = await db.all(`
       SELECT category, COALESCE(SUM(amount), 0) AS total
       FROM expenses
       WHERE date >= ? AND date < ?
       GROUP BY category
       ORDER BY total DESC
-    `).all(monthStart, nextMonth);
+    `, [monthStart, nextMonth]);
 
     // Kendra performance
-    const kendra_performance = db.prepare(`
+    const kendra_performance = await db.all(`
       SELECT
         k.name AS kendra_name,
-        COALESCE(ROUND(AVG(sp.test_score), 1), 0) AS avg_score,
-        COUNT(DISTINCT s.id) AS student_count
+        COALESCE(ROUND(AVG(sp.test_score)::numeric, 1)::float8, 0) AS avg_score,
+        COUNT(DISTINCT s.id)::int AS student_count
       FROM kalika_kendras k
       LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
       LEFT JOIN student_performance sp
@@ -969,15 +968,15 @@ router.get('/monthly-data', (req, res) => {
       WHERE k.is_active = 1
       GROUP BY k.id
       ORDER BY k.name
-    `).all(monthNum, yearNum);
+    `, [monthNum, yearNum]);
 
     // Salary status
-    const salaryData = db.prepare(`
-      SELECT status, COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+    const salaryData = await db.all(`
+      SELECT status, COUNT(*)::int AS count, COALESCE(SUM(amount), 0) AS total
       FROM salary_payments
       WHERE month = ? AND year = ?
       GROUP BY status
-    `).all(monthNum, yearNum);
+    `, [monthNum, yearNum]);
 
     const salary_status = { paid: 0, pending: 0, total: 0 };
     salaryData.forEach(row => {
@@ -1003,9 +1002,9 @@ router.get('/monthly-data', (req, res) => {
 // -------------------------------------------------------
 // 4. GET /history - Previously generated report info
 // -------------------------------------------------------
-router.get('/history', (req, res) => {
+router.get('/history', async (req, res) => {
   try {
-    const reports = db.prepare(`
+    const reports = await db.all(`
       SELECT
         mr.id,
         mr.month,
@@ -1018,7 +1017,7 @@ router.get('/history', (req, res) => {
       LEFT JOIN kalika_kendras k ON mr.kendra_id = k.id
       ORDER BY mr.created_at DESC
       LIMIT 100
-    `).all();
+    `);
 
     // Enhance reports with month names
     const enhancedReports = reports.map(r => ({
@@ -1034,11 +1033,11 @@ router.get('/history', (req, res) => {
     }));
 
     // Available months with data
-    const availableMonths = db.prepare(`
+    const availableMonths = await db.all(`
       SELECT DISTINCT month, year
       FROM monthly_reports
       ORDER BY year DESC, month DESC
-    `).all();
+    `);
 
     const monthsWithData = availableMonths.map(m => ({
       month: m.month,
@@ -1062,7 +1061,7 @@ router.get('/history', (req, res) => {
 // -------------------------------------------------------
 // GET /taluk-wise - Comprehensive Monthly Report (Taluk-wise)
 // -------------------------------------------------------
-router.get('/taluk-wise', (req, res) => {
+router.get('/taluk-wise', async (req, res) => {
   try {
     const now = new Date();
     const month = parseInt(req.query.month, 10) || (now.getMonth() + 1);
@@ -1075,7 +1074,7 @@ router.get('/taluk-wise', (req, res) => {
       : year + '-' + String(month + 1).padStart(2, '0') + '-01';
 
     // 1. Active Kalika Kendras with salary data
-    const kendras = db.prepare(`
+    const kendras = await db.all(`
       SELECT k.id, k.name, k.gram, k.taluka, k.jilla, k.teacher_name,
              COALESCE(sp.amount, 0) AS salary_amount,
              COALESCE(sp.status, 'pending') AS salary_status,
@@ -1084,49 +1083,49 @@ router.get('/taluk-wise', (req, res) => {
       LEFT JOIN salary_payments sp ON sp.kendra_id = k.id AND sp.month = ? AND sp.year = ?
       WHERE k.is_active = 1
       ORDER BY k.taluka, k.gram
-    `).all(month, year);
+    `, [month, year]);
 
     // 2. Student counts per kendra
-    const studentCounts = db.prepare(`
-      SELECT kendra_id, COUNT(*) AS count FROM students
+    const studentCounts = await db.all(`
+      SELECT kendra_id, COUNT(*)::int AS count FROM students
       WHERE is_active = 1 GROUP BY kendra_id
-    `).all();
+    `);
     const studentMap = {};
     studentCounts.forEach(s => { studentMap[s.kendra_id] = s.count; });
     const totalStudents = studentCounts.reduce((s, c) => s + c.count, 0);
 
     // 3. Expenses per kendra
-    const expensesByKendra = db.prepare(`
+    const expensesByKendra = await db.all(`
       SELECT kendra_id, COALESCE(SUM(amount), 0) AS total
       FROM expenses WHERE kendra_id IS NOT NULL AND date >= ? AND date < ?
       GROUP BY kendra_id
-    `).all(monthStart, nextMonth);
+    `, [monthStart, nextMonth]);
     const expenseMap = {};
     expensesByKendra.forEach(e => { expenseMap[e.kendra_id] = e.total; });
 
     // 4. Vouchers/receipts for the month
-    const vouchers = db.prepare(`
+    const vouchers = await db.all(`
       SELECT e.*, k.name AS kendra_name FROM expenses e
       LEFT JOIN kalika_kendras k ON e.kendra_id = k.id
       WHERE e.date >= ? AND e.date < ?
       ORDER BY e.date
-    `).all(monthStart, nextMonth);
+    `, [monthStart, nextMonth]);
 
     // Trust-level expenses
-    const trustExpenses = db.prepare(`
+    const trustExpenses = await db.all(`
       SELECT description, amount FROM expenses
       WHERE kendra_id IS NULL AND date >= ? AND date < ?
-    `).all(monthStart, nextMonth);
+    `, [monthStart, nextMonth]);
 
     // 5. Student performance / test results for the month
-    const performance = db.prepare(`
+    const performance = await db.all(`
       SELECT sp.*, s.name AS student_name, s.class, k.name AS kendra_name, k.gram, k.taluka
       FROM student_performance sp
       JOIN students s ON sp.student_id = s.id
       JOIN kalika_kendras k ON sp.kendra_id = k.id
       WHERE sp.month = ? AND sp.year = ?
       ORDER BY k.taluka, k.name, s.name
-    `).all(month, year);
+    `, [month, year]);
 
     // Grade summary
     const gradeSummary = { A: 0, B: 0, C: 0, D: 0, F: 0 };
@@ -1137,29 +1136,30 @@ router.get('/taluk-wise', (req, res) => {
     performance.forEach(p => { if (p.topics_covered) p.topics_covered.split(',').forEach(t => topicsSet.add(t.trim())); });
 
     // 6. Resource papers from meetings
-    const resources = db.prepare(`
+    const resources = await db.all(`
       SELECT rp.*, m.title AS meeting_title, m.meeting_date
       FROM resource_papers rp
       LEFT JOIN meetings m ON rp.meeting_id = m.id
       WHERE (rp.distributed_date >= ? AND rp.distributed_date < ?)
          OR (m.meeting_date >= ? AND m.meeting_date < ?)
       ORDER BY rp.created_at DESC
-    `).all(monthStart, nextMonth, monthStart, nextMonth);
+    `, [monthStart, nextMonth, monthStart, nextMonth]);
 
     // 7. Monthly meetings with guests and speeches
-    const meetings = db.prepare(`
+    const meetings = await db.all(`
       SELECT * FROM meetings
       WHERE meeting_date >= ? AND meeting_date < ?
       ORDER BY meeting_date DESC
-    `).all(monthStart, nextMonth);
+    `, [monthStart, nextMonth]);
 
-    const meetingDetails = meetings.map(m => {
-      const speeches = db.prepare('SELECT * FROM meeting_speeches WHERE meeting_id = ?').all(m.id);
-      const photos = db.prepare('SELECT * FROM meeting_photos WHERE meeting_id = ?').all(m.id);
+    const meetingDetails = [];
+    for (const m of meetings) {
+      const speeches = await db.all('SELECT * FROM meeting_speeches WHERE meeting_id = ?', [m.id]);
+      const photos = await db.all('SELECT * FROM meeting_photos WHERE meeting_id = ?', [m.id]);
       let guests = [];
       try { guests = m.guests ? JSON.parse(m.guests) : []; } catch(e) { guests = m.guests ? [m.guests] : []; }
-      return { ...m, speeches, photos, guestList: guests };
-    });
+      meetingDetails.push({ ...m, speeches, photos, guestList: guests });
+    }
 
     // Group kendras by taluka
     const talukMap = {};
@@ -1222,12 +1222,12 @@ router.get('/taluk-wise', (req, res) => {
 // -------------------------------------------------------
 // Generate Taluk-wise PDF Report
 // -------------------------------------------------------
-function generateTalukWiseReport(doc, month, year, monthStart, nextMonth) {
+async function generateTalukWiseReport(doc, month, year, monthStart, nextMonth) {
   const startX = doc.page.margins.left;
   let y = drawTrustHeader(doc, 'Taluk-wise Expense Report', month, year);
 
   // Get all kendras with salary data
-  const kendras = db.prepare(`
+  const kendras = await db.all(`
     SELECT k.id, k.name, k.gram, k.taluka, k.teacher_name,
            COALESCE(sp.amount, 0) AS salary_amount,
            COALESCE(sp.status, 'pending') AS salary_status
@@ -1235,24 +1235,24 @@ function generateTalukWiseReport(doc, month, year, monthStart, nextMonth) {
     LEFT JOIN salary_payments sp ON sp.kendra_id = k.id AND sp.month = ? AND sp.year = ?
     WHERE k.is_active = 1
     ORDER BY k.taluka, k.gram
-  `).all(month, year);
+  `, [month, year]);
 
   // Get expenses per kendra
-  const expensesByKendra = db.prepare(`
+  const expensesByKendra = await db.all(`
     SELECT kendra_id, COALESCE(SUM(amount), 0) AS total
     FROM expenses
     WHERE kendra_id IS NOT NULL AND date >= ? AND date < ?
     GROUP BY kendra_id
-  `).all(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
   const expenseMap = {};
   expensesByKendra.forEach(e => { expenseMap[e.kendra_id] = e.total; });
 
   // Trust-level expenses
-  const trustExpenses = db.prepare(`
+  const trustExpenses = await db.all(`
     SELECT description, amount FROM expenses
     WHERE kendra_id IS NULL AND date >= ? AND date < ?
-  `).all(monthStart, nextMonth);
+  `, [monthStart, nextMonth]);
 
   // Group by taluka
   const talukMap = {};

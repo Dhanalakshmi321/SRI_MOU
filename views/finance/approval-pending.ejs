@@ -1,0 +1,112 @@
+<%- include('../partials/header') %>
+
+<div class="container my-5">
+  <div class="row">
+    <div class="col-12">
+      <h3 class="mb-4">
+        <i class="fas fa-check-double"></i> Pending Expense Approvals
+      </h3>
+
+      <!-- Status Summary -->
+      <div class="row mb-4">
+        <div class="col-md-4">
+          <div class="card border-warning">
+            <div class="card-body text-center">
+              <h5 class="card-title"><i class="fas fa-hourglass-half text-warning"></i></h5>
+              <h6>Awaiting Review</h6>
+              <h4 class="text-warning">
+                <%= expenses.filter(e => e.status === 'pending').length %>
+              </h4>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card border-info">
+            <div class="card-body text-center">
+              <h5 class="card-title"><i class="fas fa-edit text-info"></i></h5>
+              <h6>Requested Corrections</h6>
+              <h4 class="text-info">
+                <%= expenses.filter(e => e.status === 'needs_correction').length %>
+              </h4>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="card border-secondary">
+            <div class="card-body text-center">
+              <h5 class="card-title"><i class="fas fa-list text-secondary"></i></h5>
+              <h6>Total to Review</h6>
+              <h4 class="text-secondary">
+                <%= expenses.length %>
+              </h4>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expenses Table -->
+      <div class="card shadow-sm">
+        <div class="card-header bg-light">
+          <h5 class="mb-0"><i class="fas fa-table"></i> Expenses Pending Review</h5>
+        </div>
+        <div class="card-body">
+          <% if (expenses.length === 0) { %>
+            <div class="alert alert-success">
+              <i class="fas fa-check-circle"></i> Great! No pending expenses to review.
+            </div>
+          <% } else { %>
+            <div class="table-responsive">
+              <table class="table table-hover">
+                <thead class="table-light">
+                  <tr>
+                    <th>#ID</th>
+                    <th>Submitted By</th>
+                    <th>Date</th>
+                    <th>Category</th>
+                    <th>Description</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% expenses.forEach(expense => { %>
+                    <tr class="<%= expense.status === 'needs_correction' ? 'table-info' : '' %>">
+                      <td><strong>#<%= expense.id %></strong></td>
+                      <td><%= expense.submitted_by_name || 'Admin' %></td>
+                      <td><small><%= new Date(expense.date).toLocaleDateString('en-IN') %></small></td>
+                      <td>
+                        <span class="badge bg-info"><%= expense.category %></span>
+                      </td>
+                      <td><small><%= (expense.description || '-').substring(0, 30) %>...</small></td>
+                      <td><strong>₹<%= parseFloat(expense.amount).toFixed(2) %></strong></td>
+                      <td>
+                        <% if (expense.status === 'pending') { %>
+                          <span class="badge bg-warning text-dark">
+                            <i class="fas fa-hourglass-half"></i> Pending
+                          </span>
+                        <% } else if (expense.status === 'needs_correction') { %>
+                          <span class="badge bg-info">
+                            <i class="fas fa-edit"></i> Correction Needed
+                          </span>
+                        <% } %>
+                      </td>
+                      <td>
+                        <a href="/finance/expense/<%= expense.id %>/approve-view" 
+                           class="btn btn-sm btn-primary">
+                          <i class="fas fa-eye"></i> Review
+                        </a>
+                      </td>
+                    </tr>
+                  <% }); %>
+                </tbody>
+              </table>
+            </div>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%- include('../partials/footer') %>

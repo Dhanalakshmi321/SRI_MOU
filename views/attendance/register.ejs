@@ -1,0 +1,78 @@
+<%- include('../partials/header') %>
+
+<% const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December']; %>
+
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <h2><i class="fas fa-table me-2"></i>Attendance Register — <%= monthNames[month - 1] %> <%= year %></h2>
+  <a href="/attendance?date=<%= year %>-<%= String(month).padStart(2, '0') %>-01" class="btn btn-outline-secondary"><i class="fas fa-arrow-left me-1"></i> Daily Attendance</a>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form method="GET" action="/attendance/register" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label fw-bold">Month</label>
+        <select name="month" class="form-select">
+          <% monthNames.forEach(function(m, i) { %>
+            <option value="<%= i + 1 %>" <%= i + 1 === month ? 'selected' : '' %>><%= m %></option>
+          <% }); %>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label fw-bold">Year</label>
+        <input type="number" name="year" class="form-control" value="<%= year %>" min="2000" max="2100">
+      </div>
+      <div class="col-md-auto">
+        <button type="submit" class="btn btn-outline-secondary"><i class="fas fa-filter me-1"></i> Show</button>
+      </div>
+      <div class="col-md-auto ms-md-auto small text-muted">
+        <span class="me-2"><strong>P</strong> = Present</span>
+        <span class="me-2"><strong>A</strong> = Absent</span>
+        <span class="me-2"><strong>L</strong> = Leave</span>
+        <span>Blank = not marked</span>
+      </div>
+    </form>
+  </div>
+</div>
+
+<% if (rows.length === 0) { %>
+  <div class="alert alert-info">No kalika kendras are assigned to your account yet.</div>
+<% } else { %>
+<div class="card shadow-sm">
+  <div class="card-body p-0">
+    <div class="table-responsive">
+      <table class="table table-bordered table-sm align-middle mb-0 text-center" style="font-size: 0.85rem;">
+        <thead class="table-light">
+          <tr>
+            <th class="text-start" style="min-width: 220px;">Teacher / Kendra</th>
+            <% for (let d = 1; d <= daysInMonth; d++) { %>
+              <th style="min-width: 30px;"><%= d %></th>
+            <% } %>
+            <th class="text-success">P</th>
+            <th class="text-danger">A</th>
+            <th class="text-warning">L</th>
+          </tr>
+        </thead>
+        <tbody>
+        <% rows.forEach(function(r) { %>
+          <tr>
+            <td class="text-start">
+              <div class="fw-semibold"><%= r.teacher_name || '—' %></div>
+              <small class="text-muted"><%= r.name %></small>
+            </td>
+            <% r.days.forEach(function(code) { %>
+              <td class="<%= code === 'P' ? 'text-success fw-bold' : code === 'A' ? 'text-danger fw-bold' : code === 'L' ? 'text-warning fw-bold' : '' %>"><%= code %></td>
+            <% }); %>
+            <td class="fw-bold"><%= r.present %></td>
+            <td class="fw-bold"><%= r.absent %></td>
+            <td class="fw-bold"><%= r.leave %></td>
+          </tr>
+        <% }); %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+<% } %>
+
+<%- include('../partials/footer') %>

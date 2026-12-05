@@ -1,43 +1,58 @@
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
-const db = require('../database/setup');
-const { ensureAuthenticated, ensureAdmin } = require('../middleware/auth');
+const db = require('../database/db');
+const { ensureAuthenticated, ensureAdmin, homePathFor } = require('../middleware/auth');
+
+// Roles that can be chosen on the login tabs
+const LOGIN_ROLES = ['admin', 'member', 'teacher', 'coordinator'];
 
 // GET /auth/login - render login page
 router.get('/login', (req, res) => {
   if (req.session && req.session.user) {
-    return res.redirect('/dashboard');
+    return res.redirect(homePathFor(req.session.user.role));
   }
-  res.render('login');
+  const selectedRole = LOGIN_ROLES.includes(req.query.role) ? req.query.role : 'admin';
+  res.render('login', { selectedRole, loginRoles: LOGIN_ROLES });
 });
 
 // POST /auth/login - authenticate user
-router.post('/login', (req, res) => {
+router.post('/login', async (req, res) => {
   const { username, password } = req.body;
+  const requestedRole = req.body.role;
 
-  if (!username || !password) {
-    req.flash('error', 'Please provide both username and password');
+  if (!LOGIN_ROLES.includes(requestedRole)) {
+    req.flash('error', 'Please choose a login type (Admin, Member, Teacher or Coordinator)');
     return res.redirect('/auth/login');
   }
 
+  if (!username || !password) {
+    req.flash('error', 'Please provide both username and password');
+    return res.redirect(`/auth/login?role=${requestedRole}`);
+  }
+
   try {
-    const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+    const user = await db.get('SELECT * FROM users WHERE username = ?', [username]);
 
     if (!user) {
       req.flash('error', 'Invalid username or password');
-      return res.redirect('/auth/login');
+      return res.redirect(`/auth/login?role=${requestedRole}`);
     }
 
     if (user.is_active !== undefined && !user.is_active) {
       req.flash('error', 'Your account has been deactivated. Please contact an administrator.');
-      return res.redirect('/auth/login');
+      return res.redirect(`/auth/login?role=${requestedRole}`);
     }
 
     const isMatch = bcrypt.compareSync(password, user.password);
     if (!isMatch) {
       req.flash('error', 'Invalid username or password');
-      return res.redirect('/auth/login');
+      return res.redirect(`/auth/login?role=${requestedRole}`);
+    }
+
+    if (user.role !== requestedRole) {
+      req.flash('error', 'This account is not a ' + requestedRole + ' account. Please use the correct login tab.');
+      return res.redirect(`/auth/login?role=${requestedRole}`);
     }
 
     // Set session user data
@@ -50,11 +65,11 @@ router.post('/login', (req, res) => {
     };
 
     req.flash('success', 'Welcome back, ' + user.full_name + '!');
-    res.redirect('/dashboard');
+    res.redirect(homePathFor(user.role));
   } catch (err) {
     console.error('Login error:', err.message);
     req.flash('error', 'An error occurred during login. Please try again.');
-    res.redirect('/auth/login');
+    res.redirect(`/auth/login?role=${requestedRole}`);
   }
 });
 
@@ -69,9 +84,9 @@ router.get('/logout', (req, res) => {
 });
 
 // GET /auth/register - render register page (admin only)
-router.get('/register', ensureAuthenticated, ensureAdmin, (req, res) => {
+router.get('/register', ensureAuthenticated, ensureAdmin, async (req, res) => {
   try {
-    const kendras = db.prepare('SELECT id, name FROM kendras WHERE is_active = 1 ORDER BY name').all();
+    const kendras = await db.all('SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name');
     res.render('register', { kendras });
   } catch (err) {
     console.error('Register page error:', err.message);
@@ -81,7 +96,7 @@ router.get('/register', ensureAuthenticated, ensureAdmin, (req, res) => {
 });
 
 // POST /auth/register - create new user (admin only)
-router.post('/register', ensureAuthenticated, ensureAdmin, (req, res) => {
+router.post('/register', ensureAuthenticated, ensureAdmin, async (req, res) => {
   const { username, password, confirm_password, full_name, role, kendra_id } = req.body;
 
   // Validation
@@ -102,7 +117,7 @@ router.post('/register', ensureAuthenticated, ensureAdmin, (req, res) => {
 
   try {
     // Check if username already exists
-    const existing = db.prepare('SELECT id FROM users WHERE username = ?').get(username);
+    const existing = await db.get('SELECT id FROM users WHERE username = ?', [username]);
     if (existing) {
       req.flash('error', 'Username already exists');
       return res.redirect('/auth/register');
@@ -110,9 +125,10 @@ router.post('/register', ensureAuthenticated, ensureAdmin, (req, res) => {
 
     const hashedPassword = bcrypt.hashSync(password, 10);
 
-    db.prepare(
-      'INSERT INTO users (username, password, full_name, role, kendra_id) VALUES (?, ?, ?, ?, ?)'
-    ).run(username, hashedPassword, full_name, role, kendra_id || null);
+    await db.run(
+      'INSERT INTO users (username, password, full_name, role, kendra_id) VALUES (?, ?, ?, ?, ?)',
+      [username, hashedPassword, full_name, role, kendra_id || null]
+    );
 
     req.flash('success', 'User "' + username + '" registered successfully');
     res.redirect('/auth/register');
@@ -129,7 +145,7 @@ router.get('/change-password', ensureAuthenticated, (req, res) => {
 });
 
 // POST /auth/change-password - change password with old password verification
-router.post('/change-password', ensureAuthenticated, (req, res) => {
+router.post('/change-password', ensureAuthenticated, async (req, res) => {
   const { old_password, new_password, confirm_password } = req.body;
 
   if (!old_password || !new_password || !confirm_password) {
@@ -148,7 +164,7 @@ router.post('/change-password', ensureAuthenticated, (req, res) => {
   }
 
   try {
-    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.user.id);
+    const user = await db.get('SELECT * FROM users WHERE id = ?', [req.session.user.id]);
 
     if (!user) {
       req.flash('error', 'User not found');
@@ -162,7 +178,7 @@ router.post('/change-password', ensureAuthenticated, (req, res) => {
     }
 
     const hashedPassword = bcrypt.hashSync(new_password, 10);
-    db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hashedPassword, user.id);
+    await db.run('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, user.id]);
 
     req.flash('success', 'Password changed successfully');
     res.redirect('/auth/change-password');

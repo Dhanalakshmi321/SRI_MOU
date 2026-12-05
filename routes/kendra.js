@@ -8,8 +8,8 @@
 
 const express = require('express');
 const router = express.Router();
-const db = require('../database/setup');
-const { ensureAuthenticated, ensureAdmin } = require('../middleware/auth');
+const db = require('../database/db');
+const { ensureAuthenticated, ensureAdmin, ensureNotTeacher } = require('../middleware/auth');
 
 // All routes require authentication
 router.use(ensureAuthenticated);
@@ -17,44 +17,45 @@ router.use(ensureAuthenticated);
 // ---------------------------------------------------------------------------
 // GET / — List all kendras with search and filter support
 // ---------------------------------------------------------------------------
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
     const { search, taluka, jilla, active } = req.query;
 
     let whereClauses = [];
-    let params = {};
+    let params = [];
 
     // Search filter — matches name, gram, teacher_name, or contact_number
     if (search && search.trim()) {
       whereClauses.push(
-        `(k.name LIKE @search OR k.gram LIKE @search OR k.teacher_name LIKE @search OR k.contact_number LIKE @search)`
+        `(k.name ILIKE ? OR k.gram ILIKE ? OR k.teacher_name ILIKE ? OR k.contact_number ILIKE ?)`
       );
-      params.search = `%${search.trim()}%`;
+      const pattern = `%${search.trim()}%`;
+      params.push(pattern, pattern, pattern, pattern);
     }
 
     // Taluka filter
     if (taluka && taluka.trim()) {
-      whereClauses.push('k.taluka = @taluka');
-      params.taluka = taluka.trim();
+      whereClauses.push('k.taluka = ?');
+      params.push(taluka.trim());
     }
 
     // Jilla (district) filter
     if (jilla && jilla.trim()) {
-      whereClauses.push('k.jilla = @jilla');
-      params.jilla = jilla.trim();
+      whereClauses.push('k.jilla = ?');
+      params.push(jilla.trim());
     }
 
     // Active status filter
     if (active !== undefined && active !== '') {
-      whereClauses.push('k.is_active = @active');
-      params.active = parseInt(active, 10);
+      whereClauses.push('k.is_active = ?');
+      params.push(parseInt(active, 10));
     }
 
     const whereSQL = whereClauses.length > 0
       ? 'WHERE ' + whereClauses.join(' AND ')
       : '';
 
-    const kendras = db.prepare(`
+    const kendras = await db.all(`
       SELECT
         k.id,
         k.name,
@@ -64,22 +65,22 @@ router.get('/', (req, res) => {
         k.teacher_name,
         k.contact_number,
         k.is_active,
-        COUNT(s.id) AS student_count
+        COUNT(s.id)::int AS student_count
       FROM kalika_kendras k
       LEFT JOIN students s ON s.kendra_id = k.id AND s.is_active = 1
       ${whereSQL}
       GROUP BY k.id
       ORDER BY k.name ASC
-    `).all(params);
+    `, params);
 
     // Fetch distinct talukas and jillas for filter dropdowns
-    const talukas = db.prepare(
+    const talukas = await db.all(
       'SELECT DISTINCT taluka FROM kalika_kendras ORDER BY taluka'
-    ).all();
+    );
 
-    const jillas = db.prepare(
+    const jillas = await db.all(
       'SELECT DISTINCT jilla FROM kalika_kendras ORDER BY jilla'
-    ).all();
+    );
 
     res.render('kendra/list', {
       kendras,
@@ -120,7 +121,7 @@ router.get('/add', ensureAdmin, (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /add — Create a new kendra (admin only)
 // ---------------------------------------------------------------------------
-router.post('/add', ensureAdmin, (req, res) => {
+router.post('/add', ensureAdmin, async (req, res) => {
   try {
     const {
       name, gram, taluka, jilla, state,
@@ -143,28 +144,28 @@ router.post('/add', ensureAdmin, (req, res) => {
       });
     }
 
-    db.prepare(`
+    await db.run(`
       INSERT INTO kalika_kendras
         (name, gram, taluka, jilla, state,
          contact_number, teacher_name, teacher_contact,
          upi_number, bank_name, account_holder, is_active)
       VALUES
-        (@name, @gram, @taluka, @jilla, @state,
-         @contact_number, @teacher_name, @teacher_contact,
-         @upi_number, @bank_name, @account_holder, 1)
-    `).run({
-      name: name.trim(),
-      gram: gram.trim(),
-      taluka: taluka.trim(),
-      jilla: jilla.trim(),
-      state: (state && state.trim()) || 'Karnataka',
-      contact_number: (contact_number && contact_number.trim()) || null,
-      teacher_name: (teacher_name && teacher_name.trim()) || null,
-      teacher_contact: (teacher_contact && teacher_contact.trim()) || null,
-      upi_number: (upi_number && upi_number.trim()) || null,
-      bank_name: (bank_name && bank_name.trim()) || null,
-      account_holder: (account_holder && account_holder.trim()) || null
-    });
+        (?, ?, ?, ?, ?,
+         ?, ?, ?,
+         ?, ?, ?, 1)
+    `, [
+      name.trim(),
+      gram.trim(),
+      taluka.trim(),
+      jilla.trim(),
+      (state && state.trim()) || 'Karnataka',
+      (contact_number && contact_number.trim()) || null,
+      (teacher_name && teacher_name.trim()) || null,
+      (teacher_contact && teacher_contact.trim()) || null,
+      (upi_number && upi_number.trim()) || null,
+      (bank_name && bank_name.trim()) || null,
+      (account_holder && account_holder.trim()) || null
+    ]);
 
     req.flash('success', 'Kalika Kendra created successfully.');
     res.redirect('/kendra');
@@ -181,7 +182,7 @@ router.post('/add', ensureAdmin, (req, res) => {
 // ---------------------------------------------------------------------------
 // GET /:id — View single kendra with students, photos, salary, expenses
 // ---------------------------------------------------------------------------
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   try {
     const kendraId = parseInt(req.params.id, 10);
     if (isNaN(kendraId)) {
@@ -190,9 +191,10 @@ router.get('/:id', (req, res) => {
     }
 
     // Full kendra info
-    const kendra = db.prepare(
-      'SELECT * FROM kalika_kendras WHERE id = ?'
-    ).get(kendraId);
+    const kendra = await db.get(
+      'SELECT * FROM kalika_kendras WHERE id = ?',
+      [kendraId]
+    );
 
     if (!kendra) {
       req.flash('error', 'Kalika Kendra not found.');
@@ -200,45 +202,45 @@ router.get('/:id', (req, res) => {
     }
 
     // List of active students in this kendra
-    const students = db.prepare(`
+    const students = await db.all(`
       SELECT id, name, father_name, class, age, gender, enrollment_date, is_active
       FROM students
       WHERE kendra_id = ?
       ORDER BY is_active DESC, name ASC
-    `).all(kendraId);
+    `, [kendraId]);
 
     // Recent photos (last 30 days)
-    const recentPhotos = db.prepare(`
+    const recentPhotos = await db.all(`
       SELECT id, photo_path, caption, photo_date, uploaded_by, created_at
       FROM kendra_photos
       WHERE kendra_id = ?
-        AND created_at >= datetime('now', '-30 days')
+        AND created_at >= to_char((now() AT TIME ZONE 'UTC') - interval '30 days', 'YYYY-MM-DD HH24:MI:SS')
       ORDER BY created_at DESC
-    `).all(kendraId);
+    `, [kendraId]);
 
     // Salary payment history (most recent first)
-    const salaryHistory = db.prepare(`
+    const salaryHistory = await db.all(`
       SELECT id, teacher_name, month, year, amount,
              payment_date, payment_mode, transaction_ref,
              status, signature_received
       FROM salary_payments
       WHERE kendra_id = ?
       ORDER BY year DESC, month DESC
-    `).all(kendraId);
+    `, [kendraId]);
 
     // Monthly expense summary — aggregated by month/year and category
-    const expenseSummary = db.prepare(`
+    const expenseSummary = await db.all(`
       SELECT
-        CAST(strftime('%m', date) AS INTEGER) AS month,
-        CAST(strftime('%Y', date) AS INTEGER) AS year,
+        CAST(substr(date, 6, 2) AS INTEGER) AS month,
+        CAST(substr(date, 1, 4) AS INTEGER) AS year,
         category,
-        SUM(amount) AS total_amount,
-        COUNT(*) AS transaction_count
+        COALESCE(SUM(amount), 0)::float8 AS total_amount,
+        COUNT(*)::int AS transaction_count
       FROM expenses
       WHERE kendra_id = ?
-      GROUP BY year, month, category
+      GROUP BY CAST(substr(date, 1, 4) AS INTEGER), CAST(substr(date, 6, 2) AS INTEGER), category
       ORDER BY year DESC, month DESC, category ASC
-    `).all(kendraId);
+    `, [kendraId]);
 
     res.render('kendra/view', {
       kendra,
@@ -257,7 +259,7 @@ router.get('/:id', (req, res) => {
 // ---------------------------------------------------------------------------
 // GET /:id/edit — Show edit form for a kendra (admin only)
 // ---------------------------------------------------------------------------
-router.get('/:id/edit', ensureAdmin, (req, res) => {
+router.get('/:id/edit', ensureAdmin, async (req, res) => {
   try {
     const kendraId = parseInt(req.params.id, 10);
     if (isNaN(kendraId)) {
@@ -265,9 +267,10 @@ router.get('/:id/edit', ensureAdmin, (req, res) => {
       return res.redirect('/kendra');
     }
 
-    const kendra = db.prepare(
-      'SELECT * FROM kalika_kendras WHERE id = ?'
-    ).get(kendraId);
+    const kendra = await db.get(
+      'SELECT * FROM kalika_kendras WHERE id = ?',
+      [kendraId]
+    );
 
     if (!kendra) {
       req.flash('error', 'Kalika Kendra not found.');
@@ -288,7 +291,7 @@ router.get('/:id/edit', ensureAdmin, (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /:id/edit — Update a kendra (admin only)
 // ---------------------------------------------------------------------------
-router.post('/:id/edit', ensureAdmin, (req, res) => {
+router.post('/:id/edit', ensureAdmin, async (req, res) => {
   const kendraId = parseInt(req.params.id, 10);
   if (isNaN(kendraId)) {
     req.flash('error', 'Invalid Kendra ID.');
@@ -317,37 +320,37 @@ router.post('/:id/edit', ensureAdmin, (req, res) => {
       });
     }
 
-    const result = db.prepare(`
+    const result = await db.run(`
       UPDATE kalika_kendras SET
-        name            = @name,
-        gram            = @gram,
-        taluka          = @taluka,
-        jilla           = @jilla,
-        state           = @state,
-        contact_number  = @contact_number,
-        teacher_name    = @teacher_name,
-        teacher_contact = @teacher_contact,
-        upi_number      = @upi_number,
-        bank_name       = @bank_name,
-        account_holder  = @account_holder,
-        updated_at      = datetime('now')
-      WHERE id = @id
-    `).run({
-      id: kendraId,
-      name: name.trim(),
-      gram: gram.trim(),
-      taluka: taluka.trim(),
-      jilla: jilla.trim(),
-      state: (state && state.trim()) || 'Karnataka',
-      contact_number: (contact_number && contact_number.trim()) || null,
-      teacher_name: (teacher_name && teacher_name.trim()) || null,
-      teacher_contact: (teacher_contact && teacher_contact.trim()) || null,
-      upi_number: (upi_number && upi_number.trim()) || null,
-      bank_name: (bank_name && bank_name.trim()) || null,
-      account_holder: (account_holder && account_holder.trim()) || null
-    });
+        name            = ?,
+        gram            = ?,
+        taluka          = ?,
+        jilla           = ?,
+        state           = ?,
+        contact_number  = ?,
+        teacher_name    = ?,
+        teacher_contact = ?,
+        upi_number      = ?,
+        bank_name       = ?,
+        account_holder  = ?,
+        updated_at      = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+      WHERE id = ?
+    `, [
+      name.trim(),
+      gram.trim(),
+      taluka.trim(),
+      jilla.trim(),
+      (state && state.trim()) || 'Karnataka',
+      (contact_number && contact_number.trim()) || null,
+      (teacher_name && teacher_name.trim()) || null,
+      (teacher_contact && teacher_contact.trim()) || null,
+      (upi_number && upi_number.trim()) || null,
+      (bank_name && bank_name.trim()) || null,
+      (account_holder && account_holder.trim()) || null,
+      kendraId
+    ]);
 
-    if (result.changes === 0) {
+    if (result.rowCount === 0) {
       req.flash('error', 'Kalika Kendra not found.');
       return res.redirect('/kendra');
     }
@@ -367,7 +370,7 @@ router.post('/:id/edit', ensureAdmin, (req, res) => {
 // ---------------------------------------------------------------------------
 // POST /:id/toggle-active — Toggle active/inactive status (admin only)
 // ---------------------------------------------------------------------------
-router.post('/:id/toggle-active', ensureAdmin, (req, res) => {
+router.post('/:id/toggle-active', ensureAdmin, async (req, res) => {
   try {
     const kendraId = parseInt(req.params.id, 10);
     if (isNaN(kendraId)) {
@@ -375,9 +378,10 @@ router.post('/:id/toggle-active', ensureAdmin, (req, res) => {
       return res.redirect('/kendra');
     }
 
-    const kendra = db.prepare(
-      'SELECT id, name, is_active FROM kalika_kendras WHERE id = ?'
-    ).get(kendraId);
+    const kendra = await db.get(
+      'SELECT id, name, is_active FROM kalika_kendras WHERE id = ?',
+      [kendraId]
+    );
 
     if (!kendra) {
       req.flash('error', 'Kalika Kendra not found.');
@@ -386,11 +390,11 @@ router.post('/:id/toggle-active', ensureAdmin, (req, res) => {
 
     const newStatus = kendra.is_active ? 0 : 1;
 
-    db.prepare(`
+    await db.run(`
       UPDATE kalika_kendras
-      SET is_active = ?, updated_at = datetime('now')
+      SET is_active = ?, updated_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
       WHERE id = ?
-    `).run(newStatus, kendraId);
+    `, [newStatus, kendraId]);
 
     const statusLabel = newStatus ? 'activated' : 'deactivated';
     req.flash('success', `${kendra.name} has been ${statusLabel}.`);
@@ -405,7 +409,7 @@ router.post('/:id/toggle-active', ensureAdmin, (req, res) => {
 // ---------------------------------------------------------------------------
 // GET /:id/report/:month/:year — Monthly report data as JSON (for AJAX)
 // ---------------------------------------------------------------------------
-router.get('/:id/report/:month/:year', (req, res) => {
+router.get('/:id/report/:month/:year', ensureNotTeacher, async (req, res) => {
   try {
     const kendraId = parseInt(req.params.id, 10);
     const month = parseInt(req.params.month, 10);
@@ -420,26 +424,27 @@ router.get('/:id/report/:month/:year', (req, res) => {
     }
 
     // Kendra details
-    const kendra = db.prepare(
-      'SELECT * FROM kalika_kendras WHERE id = ?'
-    ).get(kendraId);
+    const kendra = await db.get(
+      'SELECT * FROM kalika_kendras WHERE id = ?',
+      [kendraId]
+    );
 
     if (!kendra) {
       return res.status(404).json({ error: 'Kalika Kendra not found.' });
     }
 
     // Student count (active at the time)
-    const studentStats = db.prepare(`
+    const studentStats = await db.get(`
       SELECT
-        COUNT(*) AS total_students,
-        SUM(CASE WHEN gender = 'male' THEN 1 ELSE 0 END) AS male_count,
-        SUM(CASE WHEN gender = 'female' THEN 1 ELSE 0 END) AS female_count
+        COUNT(*)::int AS total_students,
+        SUM(CASE WHEN gender = 'male' THEN 1 ELSE 0 END)::int AS male_count,
+        SUM(CASE WHEN gender = 'female' THEN 1 ELSE 0 END)::int AS female_count
       FROM students
       WHERE kendra_id = ? AND is_active = 1
-    `).get(kendraId);
+    `, [kendraId]);
 
     // Student performance for the given month/year
-    const performance = db.prepare(`
+    const performance = await db.all(`
       SELECT
         sp.student_id,
         s.name AS student_name,
@@ -455,43 +460,43 @@ router.get('/:id/report/:month/:year', (req, res) => {
       JOIN students s ON s.id = sp.student_id
       WHERE sp.kendra_id = ? AND sp.month = ? AND sp.year = ?
       ORDER BY s.name ASC
-    `).all(kendraId, month, year);
+    `, [kendraId, month, year]);
 
     // Expenses for the month
     // Build date range: YYYY-MM-01 to YYYY-MM-31 (SQLite handles end-of-month)
     const monthStr = String(month).padStart(2, '0');
     const datePrefix = `${year}-${monthStr}`;
 
-    const expenses = db.prepare(`
+    const expenses = await db.all(`
       SELECT
         category,
-        SUM(amount) AS total_amount,
-        COUNT(*) AS transaction_count
+        COALESCE(SUM(amount), 0)::float8 AS total_amount,
+        COUNT(*)::int AS transaction_count
       FROM expenses
       WHERE kendra_id = ?
         AND date LIKE ?
       GROUP BY category
       ORDER BY category ASC
-    `).all(kendraId, `${datePrefix}%`);
+    `, [kendraId, `${datePrefix}%`]);
 
     const totalExpense = expenses.reduce((sum, e) => sum + e.total_amount, 0);
 
     // Salary payment for the month
-    const salary = db.prepare(`
+    const salary = await db.all(`
       SELECT teacher_name, amount, payment_date, payment_mode,
              transaction_ref, status, signature_received
       FROM salary_payments
       WHERE kendra_id = ? AND month = ? AND year = ?
-    `).all(kendraId, month, year);
+    `, [kendraId, month, year]);
 
     // Photos uploaded during the month
-    const photos = db.prepare(`
+    const photos = await db.all(`
       SELECT id, photo_path, caption, photo_date, uploaded_by
       FROM kendra_photos
       WHERE kendra_id = ?
         AND created_at LIKE ?
       ORDER BY created_at DESC
-    `).all(kendraId, `${datePrefix}%`);
+    `, [kendraId, `${datePrefix}%`]);
 
     // Attendance summary from performance data
     let attendanceSummary = null;

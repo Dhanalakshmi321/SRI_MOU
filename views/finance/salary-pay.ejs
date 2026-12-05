@@ -1,0 +1,64 @@
+<%- include('../partials/header') %>
+
+<div class="container-fluid px-3 px-md-4 py-4">
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h2 class="mb-2 mb-md-0">Record Salary Payment</h2>
+    <a href="/finance/salary" class="btn btn-outline-secondary">
+      <i class="bi bi-arrow-left me-1"></i> Back to Salary Payments
+    </a>
+  </div>
+
+  <div class="card shadow-sm mb-4">
+    <div class="card-header bg-white">
+      <h5 class="mb-0"><i class="bi bi-wallet2 me-2"></i><%= salary.teacher_name || '-' %> &middot; <%= salary.kendra_name || '-' %></h5>
+    </div>
+    <div class="card-body">
+      <p class="mb-3">
+        Amount: <strong>₹<%= Number(salary.amount).toLocaleString('en-IN', { minimumFractionDigits: 2 }) %></strong>
+        &middot; Month: <strong><%= salary.month %>/<%= salary.year %></strong>
+      </p>
+
+      <form method="POST" action="/finance/salary/<%= salary.id %>/pay">
+        <div class="row g-3">
+          <div class="col-12 col-md-4">
+            <label for="status" class="form-label">Status <span class="text-danger">*</span></label>
+            <select class="form-select" id="status" name="status" required>
+              <option value="paid" <%= salary.status === 'paid' ? 'selected' : '' %>>Paid</option>
+              <option value="pending" <%= salary.status !== 'paid' ? 'selected' : '' %>>Pending</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-4">
+            <label for="payment_date" class="form-label">Payment Date <small class="text-muted">(required when Paid)</small></label>
+            <input type="date" class="form-control" id="payment_date" name="payment_date"
+                   value="<%= salary.payment_date || '' %>">
+          </div>
+          <div class="col-12 col-md-4">
+            <label for="payment_mode" class="form-label">Payment Mode</label>
+            <select class="form-select" id="payment_mode" name="payment_mode">
+              <option value="">Select mode</option>
+              <option value="cash" <%= salary.payment_mode === 'cash' ? 'selected' : '' %>>Cash</option>
+              <option value="upi" <%= salary.payment_mode === 'upi' ? 'selected' : '' %>>UPI</option>
+              <option value="bank" <%= salary.payment_mode === 'bank' ? 'selected' : '' %>>Bank Transfer</option>
+            </select>
+          </div>
+          <div class="col-12 col-md-6">
+            <label for="transaction_ref" class="form-label">Transaction Reference</label>
+            <input type="text" class="form-control" id="transaction_ref" name="transaction_ref"
+                   value="<%= salary.transaction_ref || '' %>" placeholder="UTR / cheque / receipt no.">
+          </div>
+        </div>
+
+        <div class="mt-4 d-flex gap-2">
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-circle me-1"></i> Save Payment
+          </button>
+          <a href="/finance/salary" class="btn btn-outline-secondary">Cancel</a>
+        </div>
+      </form>
+    </div>
+  </div>
+
+</div>
+
+<%- include('../partials/footer') %>

@@ -1,0 +1,88 @@
+<%- include('../partials/header') %>
+
+<div class="page-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+  <h2><i class="fas fa-user-check me-2"></i>Teacher Attendance</h2>
+  <div class="d-flex gap-2">
+    <a href="/attendance/register?month=<%= date.slice(5, 7) %>&year=<%= date.slice(0, 4) %>" class="btn btn-outline-primary"><i class="fas fa-table me-1"></i> Monthly Register</a>
+  </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+  <div class="card-body">
+    <form method="GET" action="/attendance" class="row g-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label fw-bold">Date</label>
+        <input type="date" name="date" class="form-control" value="<%= date %>" required>
+      </div>
+      <div class="col-md-auto">
+        <button type="submit" class="btn btn-outline-secondary"><i class="fas fa-calendar-day me-1"></i> Show</button>
+      </div>
+      <div class="col-md-auto ms-md-auto">
+        <span class="badge bg-success me-1">Present: <%= counts.present %></span>
+        <span class="badge bg-danger me-1">Absent: <%= counts.absent %></span>
+        <span class="badge bg-warning text-dark me-1">Leave: <%= counts.leave %></span>
+        <span class="badge bg-secondary">Not marked: <%= counts.unmarked %></span>
+      </div>
+    </form>
+  </div>
+</div>
+
+<% if (rows.length === 0) { %>
+  <div class="alert alert-info">No kalika kendras are assigned to your account yet.</div>
+<% } else { %>
+<div class="card shadow-sm">
+  <div class="card-body p-0">
+    <form method="POST" action="/attendance/mark">
+      <input type="hidden" name="date" value="<%= date %>">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>#</th>
+              <th>Kalika Kendra</th>
+              <th>Teacher</th>
+              <th class="text-center">Present</th>
+              <th class="text-center">Absent</th>
+              <th class="text-center">Leave</th>
+              <th>Remarks</th>
+            </tr>
+          </thead>
+          <tbody>
+          <% rows.forEach(function(r, i) { %>
+            <tr>
+              <td><%= i + 1 %></td>
+              <td>
+                <div class="fw-semibold"><%= r.name %></div>
+                <small class="text-muted"><%= r.gram %>, <%= r.taluka %></small>
+              </td>
+              <td><%= r.teacher_name || '—' %></td>
+              <% if (canMark) { %>
+                <td class="text-center"><input class="form-check-input" type="radio" name="status_<%= r.id %>" value="present" <%= r.status === 'present' ? 'checked' : '' %>></td>
+                <td class="text-center"><input class="form-check-input" type="radio" name="status_<%= r.id %>" value="absent" <%= r.status === 'absent' ? 'checked' : '' %>></td>
+                <td class="text-center"><input class="form-check-input" type="radio" name="status_<%= r.id %>" value="leave" <%= r.status === 'leave' ? 'checked' : '' %>></td>
+                <td><input type="text" name="remarks_<%= r.id %>" class="form-control form-control-sm" value="<%= r.remarks %>" placeholder="Optional"></td>
+              <% } else { %>
+                <td colspan="3" class="text-center">
+                  <% if (r.status === 'present') { %><span class="badge bg-success">Present</span>
+                  <% } else if (r.status === 'absent') { %><span class="badge bg-danger">Absent</span>
+                  <% } else if (r.status === 'leave') { %><span class="badge bg-warning text-dark">Leave</span>
+                  <% } else { %><span class="badge bg-secondary">Not marked</span><% } %>
+                </td>
+                <td><%= r.remarks || '' %></td>
+              <% } %>
+            </tr>
+          <% }); %>
+          </tbody>
+        </table>
+      </div>
+      <% if (canMark) { %>
+      <div class="p-3 border-top text-end">
+        <button type="submit" class="btn btn-primary"><i class="fas fa-save me-1"></i> Save Attendance</button>
+      </div>
+      <% } %>
+    </form>
+  </div>
+</div>
+<% } %>
+
+<%- include('../partials/footer') %>

@@ -1,0 +1,47 @@
+Place the project on **Render** (free web service), with the code in a **GitHub** repo and the data in **Supabase**. Anyone with the link can open the site, but they still need a login account to use it.
+
+**Where each part goes**
+- **Code:** your GitHub repo `santosh4820/SRI-MOU-NEW`. Render deploys from it.
+- **Website:** Render free web service, which gives you a link like `https://sri-mourya.onrender.com`.
+- **Database and photos:** Supabase project (free).
+
+**Steps once the Supabase migration is done**
+1. Create a free project at supabase.com. Save the database connection string and the service key.
+2. Push the code to GitHub. Don't commit `.env`.
+3. On render.com, sign in with GitHub, choose **New > Web Service**, and select the repo.
+   - Build command: `npm install`
+   - Start command: `npm start`
+4. In Render's **Environment** tab, add `SESSION_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, and the Supabase URL and key.
+5. Deploy. Render gives you the public link.
+6. Optional: add a free custom domain in Render's settings.
+
+**Important:** the app still uses local SQLite and disk uploads. On Render's free tier those are wiped on every restart or redeploy, so I wouldn't put real data on it until the Supabase migration is finished. Once it is, the link works without losing anything.
+
+**Access by link:** the link opens the site, but every page requires a login, so only people with an account can see or upload photos. If you want anyone with the link to view and download photos without signing in, I can change that for the photo gallery only.
+
+Should I start the migration now?
+
+
+
+
+supa base
+
+
+https://malwpoxgphfintffogpl.supabase.co  project url
+
+sb_publishable_rnOKoARzRKHx7rvivIESEQ_2b2h7yzB publishable keys
+postgresql://postgres:[YOUR-DATABASE-PASSWORD]@db.malwpoxgphfintffogpl.supabase.co:5432/postgres     direct connection sstrings
+
+
+
+
+https://supabase.com/dashboard/project/malwpoxgphfintffogpl
+
+
+pkill -9 -f "node server.js"
+
+fuser -k -9 3000/tcp
+
+npm install
+
+nmp start

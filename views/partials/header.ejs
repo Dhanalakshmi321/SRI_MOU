@@ -26,7 +26,7 @@
 <!-- Navigation Bar -->
 <nav class="navbar navbar-expand-lg navbar-dark shadow-sm" style="background: linear-gradient(135deg, #1a6b3c, #2d8b55);">
     <div class="container-fluid">
-        <a class="navbar-brand fw-bold d-flex align-items-center" href="/dashboard">
+        <a class="navbar-brand fw-bold d-flex align-items-center" href="<%= homePath %>">
             <span class="fs-4 me-2">&#127979;</span>
             <span>SRI MOURYA TRUST</span>
         </a>
@@ -46,11 +46,13 @@
                         activePage = currentUrl;
                     }
                 %>
+                <% if (user && (user.role === 'admin' || user.role === 'member')) { %>
                 <li class="nav-item">
                     <a class="nav-link <%= activePage === 'dashboard' || activePage === '/dashboard' ? 'active fw-semibold' : '' %>" href="/dashboard">
                         <i class="fas fa-tachometer-alt me-1"></i> Dashboard
                     </a>
                 </li>
+                <% } %>
                 <li class="nav-item">
                     <a class="nav-link <%= activePage === 'kendras' || (typeof activePage === 'string' && activePage.includes('/kendra')) ? 'active fw-semibold' : '' %>" href="/kendra">
                         <i class="fas fa-school me-1"></i> Kalika Kendras
@@ -61,31 +63,105 @@
                         <i class="fas fa-user-graduate me-1"></i> Students
                     </a>
                 </li>
-                <li class="nav-item">
-                    <a class="nav-link <%= activePage === 'finance' || (typeof activePage === 'string' && activePage.includes('/finance')) ? 'active fw-semibold' : '' %>" href="/finance">
+                <li class="nav-item dropdown">
+                    <a class="nav-link dropdown-toggle <%= activePage === 'finance' || (typeof activePage === 'string' && activePage.includes('/finance')) ? 'active fw-semibold' : '' %>" 
+                       href="#" id="financeDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <i class="fas fa-rupee-sign me-1"></i> Finance
                     </a>
+                    <ul class="dropdown-menu" aria-labelledby="financeDropdown">
+                        <% if (user && user.role !== 'teacher') { %>
+                        <li>
+                            <a class="dropdown-item" href="/finance">
+                                <i class="fas fa-list me-2"></i> All Expenses
+                            </a>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <% } %>
+                        <% if (user && user.role === 'member') { %>
+                            <li>
+                                <a class="dropdown-item" href="/finance/submit-expense">
+                                    <i class="fas fa-file-invoice-dollar me-2"></i> Submit New Expense
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item" href="/finance/my-submissions">
+                                    <i class="fas fa-history me-2"></i> My Submissions
+                                </a>
+                            </li>
+                        <% } else if (user && (user.role === 'admin' || user.role === 'coordinator' || user.role === 'teacher')) { %>
+                            <% if (user.role === 'admin') { %>
+                            <li>
+                                <a class="dropdown-item" href="/finance/my-submissions">
+                                    <i class="fas fa-check-double me-2"></i> Pending Approvals
+                                    <span class="badge bg-warning text-dark float-end">Admin</span>
+                                </a>
+                            </li>
+                            <% } %>
+                            <li>
+                                <a class="dropdown-item" href="/finance/add-expense">
+                                    <i class="fas fa-plus me-2"></i> Add Expense
+                                </a>
+                            </li>
+                        <% } %>
+                        <li><hr class="dropdown-divider"></li>
+                        <% if (user && (user.role === 'admin' || user.role === 'coordinator' || user.role === 'teacher')) { %>
+                        <li>
+                            <a class="dropdown-item" href="/finance/salary">
+                                <i class="fas fa-money-bill-alt me-2"></i> Salary Payments
+                            </a>
+                        </li>
+                        <% } %>
+                        <% if (user && user.role !== 'teacher') { %>
+                        <li>
+                            <a class="dropdown-item" href="/finance/summary">
+                                <i class="fas fa-chart-pie me-2"></i> Summary
+                            </a>
+                        </li>
+                        <% } %>
+                    </ul>
                 </li>
+                <% if (user && user.role !== 'teacher') { %>
                 <li class="nav-item">
                     <a class="nav-link <%= activePage === 'meetings' || (typeof activePage === 'string' && activePage.includes('/meeting')) ? 'active fw-semibold' : '' %>" href="/meetings">
                         <i class="fas fa-handshake me-1"></i> Meetings
                     </a>
                 </li>
+                <% } %>
+                <% if (user && user.role !== 'teacher') { %>
                 <li class="nav-item">
                     <a class="nav-link <%= activePage === 'photos' || (typeof activePage === 'string' && activePage.includes('/photo')) ? 'active fw-semibold' : '' %>" href="/photos">
                         <i class="fas fa-camera me-1"></i> Photos
                     </a>
                 </li>
+                <% } %>
+                <% if (user && user.role !== 'teacher') { %>
                 <li class="nav-item">
                     <a class="nav-link <%= (typeof activePage === 'string' && activePage.includes('/coordinator')) ? 'active fw-semibold' : '' %>" href="/coordinators">
                         <i class="fas fa-user-tie me-1"></i> Coordinators
                     </a>
                 </li>
+                <% } %>
+                <% if (user && (user.role === 'admin' || user.role === 'coordinator')) { %>
+                <li class="nav-item">
+                    <a class="nav-link <%= activePage === 'teacher-logins' ? 'active fw-semibold' : '' %>" href="/teacher-logins">
+                        <i class="fas fa-key me-1"></i> Teacher Logins
+                    </a>
+                </li>
+                <% } %>
+                <% if (user && (user.role === 'admin' || user.role === 'coordinator' || user.role === 'teacher')) { %>
+                <li class="nav-item">
+                    <a class="nav-link <%= activePage === 'attendance' ? 'active fw-semibold' : '' %>" href="/attendance">
+                        <i class="fas fa-user-check me-1"></i> Attendance
+                    </a>
+                </li>
+                <% } %>
+                <% if (user && user.role !== 'teacher') { %>
                 <li class="nav-item">
                     <a class="nav-link <%= activePage === 'reports' || (typeof activePage === 'string' && activePage.includes('/report')) ? 'active fw-semibold' : '' %>" href="/reports">
                         <i class="fas fa-chart-bar me-1"></i> Reports
                     </a>
                 </li>
+                <% } %>
             </ul>
 
             <ul class="navbar-nav ms-auto mb-2 mb-lg-0 align-items-center">

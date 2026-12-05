@@ -7,7 +7,7 @@
     <h2 class="mb-2 mb-md-0">
       <%= mode === 'edit' ? 'Edit Expense' : 'Add New Expense' %>
     </h2>
-    <a href="/finance" class="btn btn-outline-secondary">
+    <a href="<%= user && user.role === 'teacher' ? '/finance/salary' : '/finance' %>" class="btn btn-outline-secondary">
       <i class="bi bi-arrow-left me-1"></i> Back to Expenses
     </a>
   </div>
@@ -146,7 +146,7 @@
         <i class="bi bi-check-lg me-1"></i>
         <%= mode === 'edit' ? 'Update Expense' : 'Add Expense' %>
       </button>
-      <a href="/finance" class="btn btn-outline-secondary">Cancel</a>
+      <a href="<%= user && user.role === 'teacher' ? '/finance/salary' : '/finance' %>" class="btn btn-outline-secondary">Cancel</a>
     </div>
 
   </form>

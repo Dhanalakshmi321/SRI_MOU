@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const db = require('../database/setup');
+const db = require('../database/db');
 const { ensureAuthenticated, ensureAdmin, ensureTeacherOrAdmin } = require('../middleware/auth');
 
 // All student routes require authentication
@@ -22,15 +22,15 @@ function calculateGrade(testScore, maxScore) {
 // -------------------------------------------------------
 // 1. GET / - List all students with filters
 // -------------------------------------------------------
-router.get('/', (req, res) => {
+router.get('/', async (req, res) => {
   try {
     const { kendra_id, class: studentClass, search, active } = req.query;
     const user = req.session.user;
 
     // Fetch kendras for filter dropdown
-    const kendras = db.prepare(
+    const kendras = await db.all(
       'SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
-    ).all();
+    );
 
     // Build query dynamically
     let sql = `
@@ -62,7 +62,7 @@ router.get('/', (req, res) => {
     }
 
     if (search) {
-      sql += ' AND (s.name LIKE ? OR s.father_name LIKE ? OR s.mother_name LIKE ?)';
+      sql += ' AND (s.name ILIKE ? OR s.father_name ILIKE ? OR s.mother_name ILIKE ?)';
       const searchPattern = '%' + search + '%';
       params.push(searchPattern, searchPattern, searchPattern);
     }
@@ -78,7 +78,7 @@ router.get('/', (req, res) => {
 
     sql += ' ORDER BY k.name, s.name';
 
-    const students = db.prepare(sql).all(...params);
+    const students = await db.all(sql, params);
 
     res.render('students/list', {
       students,
@@ -100,11 +100,11 @@ router.get('/', (req, res) => {
 // -------------------------------------------------------
 // 2. GET /add - Add student form (teacher or admin)
 // -------------------------------------------------------
-router.get('/add', ensureTeacherOrAdmin, (req, res) => {
+router.get('/add', ensureTeacherOrAdmin, async (req, res) => {
   try {
-    const kendras = db.prepare(
+    const kendras = await db.all(
       'SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
-    ).all();
+    );
 
     res.render('students/form', {
       mode: 'add',
@@ -130,7 +130,7 @@ router.get('/add', ensureTeacherOrAdmin, (req, res) => {
 // -------------------------------------------------------
 // 3. POST /add - Create student
 // -------------------------------------------------------
-router.post('/add', ensureTeacherOrAdmin, (req, res) => {
+router.post('/add', ensureTeacherOrAdmin, async (req, res) => {
   const { name, kendra_id, father_name, mother_name, class: studentClass, age, gender, enrollment_date } = req.body;
 
   // Validation
@@ -153,10 +153,10 @@ router.post('/add', ensureTeacherOrAdmin, (req, res) => {
     : kendra_id;
 
   try {
-    db.prepare(`
+    await db.run(`
       INSERT INTO students (kendra_id, name, father_name, mother_name, class, age, gender, enrollment_date, is_active)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-    `).run(
+    `, [
       effectiveKendraId,
       name.trim(),
       father_name ? father_name.trim() : null,
@@ -165,7 +165,7 @@ router.post('/add', ensureTeacherOrAdmin, (req, res) => {
       age ? parseInt(age, 10) : null,
       gender || null,
       enrollment_date || new Date().toISOString().split('T')[0]
-    );
+    ]);
 
     req.flash('success', 'Student "' + name.trim() + '" added successfully');
     res.redirect('/students');
@@ -180,7 +180,7 @@ router.post('/add', ensureTeacherOrAdmin, (req, res) => {
 // 9. GET /bulk-performance/:kendraId - Bulk performance form
 //    (placed before /:id to avoid route conflict)
 // -------------------------------------------------------
-router.get('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
+router.get('/bulk-performance/:kendraId', ensureTeacherOrAdmin, async (req, res) => {
   try {
     const kendraId = req.params.kendraId;
     const user = req.session.user;
@@ -191,15 +191,16 @@ router.get('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
       return res.redirect('/students');
     }
 
-    const kendra = db.prepare('SELECT * FROM kalika_kendras WHERE id = ?').get(kendraId);
+    const kendra = await db.get('SELECT * FROM kalika_kendras WHERE id = ?', [kendraId]);
     if (!kendra) {
       req.flash('error', 'Kalika Kendra not found');
       return res.redirect('/students');
     }
 
-    const students = db.prepare(
-      'SELECT id, name, class FROM students WHERE kendra_id = ? AND is_active = 1 ORDER BY name'
-    ).all(kendraId);
+    const students = await db.all(
+      'SELECT id, name, class FROM students WHERE kendra_id = ? AND is_active = 1 ORDER BY name',
+      [kendraId]
+    );
 
     const now = new Date();
     res.render('students/bulk-performance', {
@@ -218,7 +219,7 @@ router.get('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
 // -------------------------------------------------------
 // 10. POST /bulk-performance/:kendraId - Save bulk performance
 // -------------------------------------------------------
-router.post('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
+router.post('/bulk-performance/:kendraId', ensureTeacherOrAdmin, async (req, res) => {
   const kendraId = req.params.kendraId;
   const user = req.session.user;
 
@@ -241,13 +242,7 @@ router.post('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
   }
 
   try {
-    const insertPerf = db.prepare(`
-      INSERT INTO student_performance
-        (student_id, kendra_id, month, year, test_score, max_score, grade, attendance_days, total_days, topics_covered, remarks)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    const insertAll = db.transaction(() => {
+    await db.transaction(async (tx) => {
       for (let i = 0; i < student_id.length; i++) {
         const sid = student_id[i];
         const score = test_score[i] ? parseFloat(test_score[i]) : null;
@@ -259,7 +254,11 @@ router.post('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
 
         const grade = (score !== null && maxScr !== null) ? calculateGrade(score, maxScr) : null;
 
-        insertPerf.run(
+        await tx.run(`
+          INSERT INTO student_performance
+            (student_id, kendra_id, month, year, test_score, max_score, grade, attendance_days, total_days, topics_covered, remarks)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `, [
           sid,
           kendraId,
           parseInt(month, 10),
@@ -271,11 +270,9 @@ router.post('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
           totDays,
           topics,
           remark
-        );
+        ]);
       }
     });
-
-    insertAll();
 
     req.flash('success', 'Performance records saved for ' + student_id.length + ' students');
     res.redirect('/kendra/' + kendraId);
@@ -289,19 +286,19 @@ router.post('/bulk-performance/:kendraId', ensureTeacherOrAdmin, (req, res) => {
 // -------------------------------------------------------
 // 4. GET /:id - View student profile
 // -------------------------------------------------------
-router.get('/:id', (req, res) => {
+router.get('/:id', async (req, res) => {
   try {
     const studentId = req.params.id;
     const user = req.session.user;
 
     // Fetch student with kendra info
-    const student = db.prepare(`
+    const student = await db.get(`
       SELECT s.*, k.name AS kendra_name, k.gram, k.taluka, k.jilla,
              k.teacher_name AS kendra_teacher
       FROM students s
       LEFT JOIN kalika_kendras k ON s.kendra_id = k.id
       WHERE s.id = ?
-    `).get(studentId);
+    `, [studentId]);
 
     if (!student) {
       req.flash('error', 'Student not found');
@@ -315,11 +312,11 @@ router.get('/:id', (req, res) => {
     }
 
     // Fetch performance history ordered by year desc, month desc
-    const performance = db.prepare(`
+    const performance = await db.all(`
       SELECT * FROM student_performance
       WHERE student_id = ?
       ORDER BY year DESC, month DESC
-    `).all(studentId);
+    `, [studentId]);
 
     // Calculate average grade and attendance percentage
     let avgAttendance = null;
@@ -377,12 +374,12 @@ router.get('/:id', (req, res) => {
 // -------------------------------------------------------
 // 5. GET /:id/edit - Edit student form
 // -------------------------------------------------------
-router.get('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
+router.get('/:id/edit', ensureTeacherOrAdmin, async (req, res) => {
   try {
     const studentId = req.params.id;
     const user = req.session.user;
 
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+    const student = await db.get('SELECT * FROM students WHERE id = ?', [studentId]);
     if (!student) {
       req.flash('error', 'Student not found');
       return res.redirect('/students');
@@ -394,9 +391,9 @@ router.get('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
       return res.redirect('/students');
     }
 
-    const kendras = db.prepare(
+    const kendras = await db.all(
       'SELECT id, name FROM kalika_kendras WHERE is_active = 1 ORDER BY name'
-    ).all();
+    );
 
     res.render('students/form', {
       mode: 'edit',
@@ -413,7 +410,7 @@ router.get('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
 // -------------------------------------------------------
 // 6. POST /:id/edit - Update student
 // -------------------------------------------------------
-router.post('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
+router.post('/:id/edit', ensureTeacherOrAdmin, async (req, res) => {
   const studentId = req.params.id;
   const user = req.session.user;
   const { name, kendra_id, father_name, mother_name, class: studentClass, age, gender, enrollment_date, is_active } = req.body;
@@ -433,7 +430,7 @@ router.post('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
   }
 
   try {
-    const existing = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+    const existing = await db.get('SELECT * FROM students WHERE id = ?', [studentId]);
     if (!existing) {
       req.flash('error', 'Student not found');
       return res.redirect('/students');
@@ -450,13 +447,13 @@ router.post('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
       ? user.kendra_id
       : kendra_id;
 
-    db.prepare(`
+    await db.run(`
       UPDATE students
       SET kendra_id = ?, name = ?, father_name = ?, mother_name = ?,
           class = ?, age = ?, gender = ?, enrollment_date = ?,
-          is_active = ?, updated_at = datetime('now')
+          is_active = ?, updated_at = to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
       WHERE id = ?
-    `).run(
+    `, [
       effectiveKendraId,
       name.trim(),
       father_name ? father_name.trim() : null,
@@ -467,7 +464,7 @@ router.post('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
       enrollment_date || existing.enrollment_date,
       is_active !== undefined ? parseInt(is_active, 10) : existing.is_active,
       studentId
-    );
+    ]);
 
     req.flash('success', 'Student "' + name.trim() + '" updated successfully');
     res.redirect('/students/' + studentId);
@@ -481,17 +478,17 @@ router.post('/:id/edit', ensureTeacherOrAdmin, (req, res) => {
 // -------------------------------------------------------
 // 7. GET /:id/performance/add - Add performance form
 // -------------------------------------------------------
-router.get('/:id/performance/add', ensureTeacherOrAdmin, (req, res) => {
+router.get('/:id/performance/add', ensureTeacherOrAdmin, async (req, res) => {
   try {
     const studentId = req.params.id;
     const user = req.session.user;
 
-    const student = db.prepare(`
+    const student = await db.get(`
       SELECT s.*, k.name AS kendra_name
       FROM students s
       LEFT JOIN kalika_kendras k ON s.kendra_id = k.id
       WHERE s.id = ?
-    `).get(studentId);
+    `, [studentId]);
 
     if (!student) {
       req.flash('error', 'Student not found');
@@ -528,7 +525,7 @@ router.get('/:id/performance/add', ensureTeacherOrAdmin, (req, res) => {
 // -------------------------------------------------------
 // 8. POST /:id/performance/add - Save performance record
 // -------------------------------------------------------
-router.post('/:id/performance/add', ensureTeacherOrAdmin, (req, res) => {
+router.post('/:id/performance/add', ensureTeacherOrAdmin, async (req, res) => {
   const studentId = req.params.id;
   const user = req.session.user;
   const { month, year, test_score, max_score, attendance_days, total_days, topics_covered, remarks } = req.body;
@@ -539,7 +536,7 @@ router.post('/:id/performance/add', ensureTeacherOrAdmin, (req, res) => {
   }
 
   try {
-    const student = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId);
+    const student = await db.get('SELECT * FROM students WHERE id = ?', [studentId]);
     if (!student) {
       req.flash('error', 'Student not found');
       return res.redirect('/students');
@@ -555,11 +552,11 @@ router.post('/:id/performance/add', ensureTeacherOrAdmin, (req, res) => {
     const maxScr = max_score ? parseFloat(max_score) : null;
     const grade = (score !== null && maxScr !== null) ? calculateGrade(score, maxScr) : null;
 
-    db.prepare(`
+    await db.run(`
       INSERT INTO student_performance
         (student_id, kendra_id, month, year, test_score, max_score, grade, attendance_days, total_days, topics_covered, remarks)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `, [
       studentId,
       student.kendra_id,
       parseInt(month, 10),
@@ -571,7 +568,7 @@ router.post('/:id/performance/add', ensureTeacherOrAdmin, (req, res) => {
       total_days ? parseInt(total_days, 10) : null,
       topics_covered || null,
       remarks || null
-    );
+    ]);
 
     req.flash('success', 'Performance record added successfully');
     res.redirect('/students/' + studentId);
